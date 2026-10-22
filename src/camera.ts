@@ -20,37 +20,70 @@ const RESOLUTION = { width: { ideal: 3840 }, height: { ideal: 2160 } };
  * which on many phones (e.g. Samsung's) has fixed focus, so it's blurry up close.
  */
 export async function openCamera(): Promise<MediaStream> {
-  const backCamera = { facingMode: "environment", ...RESOLUTION };
+  const backCamera = { facingMode: "environment" };
+  // Once the camera's been allowed, labels are readable before opening any camera,
+  // so the main one can be opened directly, without closing and reopening a camera,
+  // which Android can be slow to let go of.
+  let main = await findMainBackCamera();
+  if (main) {
+    const stream = await tryGetVideo({ deviceId: { exact: main.deviceId } });
+    if (stream) {
+      return await withAutofocus(stream);
+    }
+  }
   let stream = await getVideo(backCamera);
-  // Camera labels are only readable once the camera's been allowed, so look after opening one.
-  const main = await findMainBackCamera();
+  main ??= await findMainBackCamera();
   const [track] = stream.getVideoTracks();
   if (main && track && track.getSettings().deviceId !== main.deviceId) {
     stopStream(stream);
-    try {
-      stream = await getVideo({ deviceId: { exact: main.deviceId }, ...RESOLUTION });
-    } catch (error) {
-      // Android may not have let go of the camera just closed yet, so give it a moment.
-      console.warn("Could not open the main camera, so retrying", error);
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      try {
-        stream = await getVideo({ deviceId: { exact: main.deviceId }, ...RESOLUTION });
-      } catch (error) {
-        // A blurry camera beats none at all.
-        console.warn("Could not open the main camera, so using the default one", error);
-        stream = await getVideo(backCamera);
-      }
-    }
+    // A blurry camera beats none at all.
+    stream =
+      (await tryGetVideo({ deviceId: { exact: main.deviceId } })) ?? (await getVideo(backCamera));
   }
-  const [newTrack] = stream.getVideoTracks();
-  if (newTrack) {
-    await enableAutofocus(newTrack);
+  return await withAutofocus(stream);
+}
+
+async function withAutofocus(stream: MediaStream): Promise<MediaStream> {
+  const [track] = stream.getVideoTracks();
+  if (track) {
+    await enableAutofocus(track);
   }
   return stream;
 }
 
-function getVideo(video: MediaTrackConstraints): Promise<MediaStream> {
-  return navigator.mediaDevices.getUserMedia({ video, audio: false });
+async function tryGetVideo(video: MediaTrackConstraints): Promise<MediaStream | undefined> {
+  try {
+    return await getVideo(video);
+  } catch (error) {
+    console.warn("Could not open the camera", video, error);
+    return undefined;
+  }
+}
+
+/**
+ * Opens a camera, retrying while Android may still be letting go of a camera just closed,
+ * and finally without asking for a resolution, in case the camera can't do that one.
+ */
+async function getVideo(video: MediaTrackConstraints): Promise<MediaStream> {
+  const attempts = [
+    { delay: 0, video: { ...video, ...RESOLUTION } },
+    { delay: 500, video: { ...video, ...RESOLUTION } },
+    { delay: 1500, video },
+  ];
+  let lastError: unknown;
+  for (const attempt of attempts) {
+    await new Promise((resolve) => setTimeout(resolve, attempt.delay));
+    try {
+      return await navigator.mediaDevices.getUserMedia({ video: attempt.video, audio: false });
+    } catch (error) {
+      // Being denied permission or having no camera won't change by retrying.
+      if (!(error instanceof DOMException) || error.name !== "NotReadableError") {
+        throw error;
+      }
+      lastError = error;
+    }
+  }
+  throw lastError;
 }
 
 function stopStream(stream: MediaStream) {
