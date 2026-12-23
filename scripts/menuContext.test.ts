@@ -35,6 +35,8 @@ test("knows what the dishes under a header are", () => {
     ["DESSERT", undefined],
     ["DRINK", undefined],
     ["APPETIZERS", undefined],
+    ["ENTREES", undefined],
+    ["R.P.HALL", undefined],
   ] as const) {
     assert.equal(findSectionKind(list, header)?.title, title, header);
   }
@@ -55,6 +57,10 @@ test("finds dishes by what they're under", () => {
     ["BEER", "Asahi", "Asahi Super Dry"],
     ["SOUP", "Miso", "miso soup"],
     ["PIZZA", "Margherita", "Pizza Margherita"],
+    ["PIZZA", "Prosciutto", "pizza"],
+    ["PIZZA", "Vegetariana", "pizza"],
+    ["RAMEN", "Chicken", "ramen"],
+    ["SUSHI", "Shrimp Tempura Roll", "sushi"],
     ["PASTA", "Lasagna", "lasagna"],
     ["CHEESE", "Brie", "brie"],
     [undefined, "Miso", "miso"],

@@ -31,6 +31,10 @@ export type DishList = {
   english: ReadonlySet<string>;
   /** English names by what they look like when they're misread, which is found with `looks`. */
   byLooks: ReadonlyMap<string, string>;
+  /** The most widely documented dish for a description such as "Japanese fish cake". */
+  descriptions: ReadonlyMap<string, ListedDish>;
+  /** Possible longer names for a brand, indexed by the first word of the title. */
+  titles: ReadonlyMap<string, readonly ListedDish[]>;
 };
 
 /** The width of photos, which has to be one that Wikimedia allows. */
@@ -44,9 +48,11 @@ export function parseDishList(text: string): DishList {
   const names = new Map<string, ListedDish>();
   const english = new Set<string>();
   const byLooks = new Map<string, string>();
+  const descriptions = new Map<string, ListedDish>();
+  const titles = new Map<string, ListedDish[]>();
   for (const line of text.split("\n")) {
     const [id, title, photo, links, article, description = "", type, ...keys] = line.split("\t");
-    if (!id || !title || !photo) {
+    if (!id || !title || !photo || /^(?:vegetarianism|veganism|diet|dietary fiber)$/i.test(title)) {
       continue;
     }
     const dish = {
@@ -58,6 +64,23 @@ export function parseDishList(text: string): DishList {
       description,
       isIngredient: type === "i",
     };
+    // Index each row once, before expanding it into its many translations.
+    // Rows are ordered by popularity.
+    if (description) {
+      const key = dishKey(description);
+      if (!descriptions.has(key)) {
+        descriptions.set(key, dish);
+      }
+      const first = dishWords(title)[0];
+      if (first && keys[0]) {
+        const group = titles.get(first);
+        if (group) {
+          group.push(dish);
+        } else {
+          titles.set(first, [dish]);
+        }
+      }
+    }
     let isEnglish = true;
     for (const key of keys) {
       if (!key) {
@@ -68,13 +91,14 @@ export function parseDishList(text: string): DishList {
       if (isEnglish) {
         english.add(key);
         // The best known one, which comes first.
-        if (!byLooks.has(looks(key))) {
-          byLooks.set(looks(key), key);
+        const shape = looks(key);
+        if (!byLooks.has(shape)) {
+          byLooks.set(shape, key);
         }
       }
     }
   }
-  return { names, english, byLooks };
+  return { names, english, byLooks, descriptions, titles };
 }
 
 /** Makes letters that are easily mistaken for each other the same. */
@@ -117,37 +141,26 @@ const SHAPES = new Set([
  * unless `name` itself is better known: noodles are just noodles.
  */
 export function findDescribed(
-  { names }: DishList,
+  { names, descriptions }: DishList,
   cuisine: string,
   name: string,
 ): DishInfo | undefined {
   const description = `${cuisine} ${name}`;
   const key = dishKey(description);
   const known = names.get(dishKey(name))?.links ?? 0;
-  for (const dish of names.values()) {
-    if (
-      dish.links > known &&
-      dish.description.length < 2 * description.length &&
-      dishKey(dish.description) === key
-    ) {
-      return dishInfo(dish);
-    }
-  }
-  return undefined;
+  const dish = descriptions.get(key);
+  return dish && dish.links > known && dish.description.length < 2 * description.length
+    ? dishInfo(dish)
+    : undefined;
 }
 
 /** Finds the best known dish whose name starts with `name` and that's a `kind`, like the beer Asahi Super Dry. */
-export function findKind(
-  { names, english }: DishList,
-  name: string,
-  kind: string,
-): DishInfo | undefined {
-  const start = `${dishWords(name).join(" ")} `;
+export function findKind({ titles }: DishList, name: string, kind: string): DishInfo | undefined {
+  const words = dishWords(name);
+  const start = `${words.join(" ")} `;
   const kindWords = ` ${dishWords(kind).join(" ")} `;
-  for (const key of english) {
-    const dish = names.get(key);
+  for (const dish of titles.get(words[0] ?? "") ?? []) {
     if (
-      dish &&
       dishWords(dish.title).join(" ").startsWith(start) &&
       ` ${dishWords(dish.description).join(" ")} `.includes(kindWords)
     ) {
@@ -157,9 +170,20 @@ export function findKind(
   return undefined;
 }
 
+/** Common menu names that collide with unrelated aliases in Wikidata. */
+const MENU_NAMES = new Map([
+  ["fish", "fishasfood"],
+  ["shake", "milkshake"],
+  ["coke", "cocacola"],
+  ["prawnchip", "prawncracker"],
+  ["murghtandoori", "tandoorimurgh"],
+  ["chillychicken", "chillichicken"],
+]);
+
 /** Finds the dish with exactly this name, apart from accents, spaces, and plurals. */
 export function findListed({ names }: DishList, name: string): DishInfo | undefined {
-  const dish = names.get(dishKey(name));
+  const key = dishKey(name);
+  const dish = names.get(MENU_NAMES.get(key) ?? key);
   return dish && dishInfo(dish);
 }
 
@@ -248,6 +272,14 @@ function isOneLetterOff(a: string, b: string): boolean {
  */
 function findSimilarWithNote(dishes: DishList, name: string): DishInfo | undefined {
   const [, main = name, note] = name.match(/^(.*?)\s*[(（](.*?)[)）]?$/u) ?? [];
+  // On a menu "with" usually introduces toppings or a side, as in "Bagel with Cream Cheese".
+  const beforeSauce = main.split(/\s+(?:with|w\/|al|alla|alle|au|aux|con|avec)\s+/i, 1)[0];
+  if (beforeSauce && beforeSauce !== main) {
+    const dish = findSimilar(dishes, beforeSauce, true);
+    if (dish && !dish.isIngredient) {
+      return dish;
+    }
+  }
   return (
     findSimilar(dishes, main, true) ??
     (note ? findSimilar(dishes, note) : undefined) ??

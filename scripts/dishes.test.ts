@@ -92,3 +92,71 @@ test("finds the header that each dish is under", () => {
 test("ignores the price of a single piece", () => {
   assert.deepEqual(names("Mochi Ice Cream 8", "Individual per piece 3"), ["Mochi Ice Cream"]);
 });
+
+test("keeps dish numbers and pairs a separate price with only its own column", () => {
+  const dishes = findDishes([
+    line("SOUP", 25, 0, 22),
+    line("CHICKEN", 325, 0, 22),
+    line("Tomato Soup", 0, 40, 18),
+    line("95-00", 180, 40, 18),
+    line("Chicken 65", 300, 40, 18),
+    line("220-00", 480, 40, 18),
+    line("Egg Drop Soup", 0, 78, 18),
+    line("Lemon Chicken", 300, 78, 18),
+    line("240-00", 480, 78, 18),
+  ]);
+  assert.deepEqual(
+    dishes.map(({ name, section, price }) => [name, section, price]),
+    [
+      ["Tomato Soup", "SOUP", "95-00"],
+      ["Chicken 65", "CHICKEN", "220-00"],
+      ["Egg Drop Soup", "SOUP", undefined],
+      ["Lemon Chicken", "CHICKEN", "240-00"],
+    ],
+  );
+});
+
+test("keeps priced lowercase items, lettered choices, and capitals among mixed case", () => {
+  assert.deepEqual(
+    names(
+      "a) ROTI",
+      "d) NAAN",
+      "e) KEEMA NAAN",
+      "masala dosa 20",
+      "EGG DOSA 35",
+      "Green Salad",
+      "Fish Tikka",
+      "Coffee",
+      "Mango Lassi",
+      "As a Meal A La Carte",
+      "Gift Cards Available",
+    ),
+    [
+      "ROTI",
+      "NAAN",
+      "KEEMA NAAN",
+      "masala dosa",
+      "EGG DOSA",
+      "Green Salad",
+      "Fish Tikka",
+      "Coffee",
+      "Mango Lassi",
+    ],
+  );
+});
+
+test("keeps the same name in two different sections", () => {
+  const dishes = findDishes([
+    line("SOUP", 0, 0, 25),
+    line("Miso 6", 0, 50, 18),
+    line("RAMEN", 0, 100, 25),
+    line("Miso 14", 0, 150, 18),
+  ]);
+  assert.deepEqual(
+    dishes.map(({ section, name }) => [section, name]),
+    [
+      ["SOUP", "Miso"],
+      ["RAMEN", "Miso"],
+    ],
+  );
+});

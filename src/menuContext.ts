@@ -19,10 +19,14 @@ export type Context = {
 
 /** Headers that say too little for a photo of one to be like what's under it. */
 const TOO_GENERAL =
-  /^(food|dish|meal|drink|beverage|dessert|appetizer|starter|entree|snack|side ?dish|topping|breakfast|lunch|dinner|brunch|bowl|platter|cup|bar)$/;
+  /^(food|dish|meal|drink|beverage|dessert|appetizer|starter|entree|main course|snack|side ?dish|topping|breakfast|lunch|dinner|brunch|bowl|platter|cup|bar)$/;
 
 /** Finds what the dishes under `header` are, if it says that. */
 export function findSectionKind(list: DishList, header: string): DishInfo | undefined {
+  // Initials are of a place or person: "R.P.HALL" isn't the curry phall.
+  if (/\b\p{L}\.\s*\p{L}\./u.test(header)) {
+    return undefined;
+  }
   const kind = findListed(list, header) ?? findClosest(list, header);
   return kind && !kind.isIngredient && !TOO_GENERAL.test(kind.title.toLowerCase())
     ? kind
@@ -70,18 +74,28 @@ export function findInContext(
 ): DishInfo | undefined {
   const alone = findListed(list, name);
   if (kind && !dishKey(name).includes(dishKey(kind.title))) {
-    const names = [`${name} ${kind.title}`];
+    const combined = `${name} ${kind.title}`;
+    const found = findListed(list, combined);
+    // A translation alone isn't evidence for a combination we made up.
+    // "Chicken ramen" is also an alias of a packaged instant noodle.
+    if (found && (list.english.has(dishKey(combined)) || mentions(found, kind))) {
+      return found.title === kind.title ? { ...kind, similar: true } : found;
+    }
     if (kind.title === "ramen") {
       // As in "tantanmen".
-      names.push(`${name}men`);
-    }
-    for (const ofKind of names) {
-      const found = findListed(list, ofKind);
-      if (found) {
-        return found;
+      const noodles = findListed(list, `${name}men`);
+      if (noodles) {
+        return noodles;
       }
     }
-    if (alone?.isIngredient && !mentions(alone, kind)) {
+    const topping =
+      /^(?:pizza|taco)$/i.test(kind.title) &&
+      alone &&
+      /\b(ham|sausage|beef|pork|salami|cheese|meat)\b/i.test(alone.summary);
+    if (alone && (topping || alone.isIngredient) && !mentions(alone, kind)) {
+      return { ...kind, similar: true };
+    }
+    if (!alone && kind.title === "sushi" && /\brolls?$/i.test(name)) {
       return { ...kind, similar: true };
     }
     if (!alone) {

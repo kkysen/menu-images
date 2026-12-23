@@ -30,6 +30,9 @@ test("finds what a dish that isn't in the list is a kind of", () => {
     ["Shrimp Tempura", "tempura"],
     ["Pho Tai", "pho"],
     ["Pork Buns", "bun"],
+    ["Rigatoni alla Vodka", "rigatoni"],
+    ["Bagel with Cream Cheese", "bagel"],
+    ["Gnocchi al Pesto", "gnocchi"],
     ["Hot Sake", "sake"],
     ["Vegetable Ramen (Shoyu or Miso)", "ramen"],
     ["Cilantro Bomb (Tom Yum Ramen)", "tom yum"],
@@ -42,6 +45,14 @@ test("finds what a dish that isn't in the list is a kind of", () => {
     assert.equal(closest?.title, title);
     assert.equal(closest?.similar, true);
   }
+});
+
+test("prefers common restaurant meanings over names of cultivars or unrelated aliases", () => {
+  assert.equal(findListed(list, "Fish")?.title, "fish as food");
+  assert.equal(findListed(list, "Coke")?.title, "Coca-Cola");
+  assert.equal(findListed(list, "Shakes")?.title, "milkshake");
+  assert.equal(findListed(list, "Prawn Chips")?.title, "prawn cracker");
+  assert.equal(findListed(list, "Chicken 65")?.title, "Chicken 65");
 });
 
 test("finds nothing for what isn't like any dish", () => {
