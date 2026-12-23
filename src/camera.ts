@@ -9,9 +9,7 @@ type FocusCapabilities = MediaTrackCapabilities & {
 };
 type FocusConstraints = MediaTrackConstraintSet & { focusMode?: string };
 type FocusSettings = MediaTrackSettings & { focusMode?: string };
-type ImageCaptureConstructor = new (
-  track: MediaStreamTrack,
-) => {
+type ImageCaptureConstructor = new (track: MediaStreamTrack) => {
   takePhoto(): Promise<Blob>;
 };
 

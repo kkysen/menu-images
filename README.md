@@ -32,9 +32,10 @@ pre-commit install
 ```
 
 `bun install` also downloads and copies the OCR models and runtime into `public/` (`scripts/copy-assets.ts`).
+
 - `bun run dev`: serve locally (`--host`, so a phone on the same Wi-Fi can open it;
   the camera needs HTTPS there, so use "Photo" or the deployed site).
-- `bun run check`: type-check with `bun check` and lint/format-check with `biome`.
+- `bun run check`: type-check with `bun check`, then lint and check the formatting with `bun lint` and `bun fmt`.
 - `bun run test`: test what doesn't need a browser:
   finding lines of text, choosing photos, and telling the flicker of a screen apart from a moving phone.
 - `bun run build`: build into `dist/`.
