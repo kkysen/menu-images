@@ -6,11 +6,13 @@ import { type Dish, findDishes } from "./dishes";
 import { reduceFlicker } from "./flicker";
 import type { DishInfo } from "./dishList";
 import { deleteOldLookups, lookUpDish } from "./images";
+import { type Box, placeMarkers } from "./markers";
 import { loadOcr, readText } from "./ocr";
 import { loadText, pictureKey, saveText } from "./savedTexts";
 import { makeDraggable } from "./sheet";
 import { offerUpdates } from "./update";
 import { showVersion } from "./version";
+import { keepInside, makeZoomable, type View } from "./zoom";
 
 /**
  * Pictures are scaled down to this many pixels on their longest side, to save memory.
@@ -22,6 +24,7 @@ function element<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 
+const viewer = element<HTMLElement>("viewer");
 const camera = element<HTMLVideoElement>("camera");
 const frame = element<HTMLCanvasElement>("frame");
 const overlay = element<HTMLDivElement>("overlay");
@@ -39,6 +42,17 @@ const cameraInfo = element<HTMLSpanElement>("camera-info");
 let scanId = 0;
 let stream: MediaStream | undefined;
 let ignoreBackButton: (() => void) | undefined;
+let view: View = { scale: 1, x: 0, y: 0 };
+/** What's over the frame for each dish. */
+const placed = new Map<Dish, { marker: HTMLElement; words: HTMLElement }>();
+/** All of the text in the frame, which markers shouldn't cover. */
+let textBoxes: Box[] = [];
+const showWhole = makeZoomable(
+  viewer,
+  limitView,
+  // The live camera isn't zoomed.
+  (next) => showView(frame.hidden ? { scale: 1, x: 0, y: 0 } : next),
+);
 
 function setStatus(text: string) {
   status.textContent = text;
@@ -75,12 +89,19 @@ function showLive() {
   scanId++;
   frame.hidden = true;
   camera.hidden = false;
-  overlay.replaceChildren();
+  clearOverlay();
   dishList.replaceChildren();
   results.hidden = true;
   retake.hidden = true;
   capture.hidden = false;
   setStatus("");
+}
+
+function clearOverlay() {
+  placed.clear();
+  textBoxes = [];
+  overlay.replaceChildren();
+  showWhole();
 }
 
 /** Draws `source` onto the frame canvas, scaled down to at most `MAX_FRAME_SIZE`, and freezes the view on it. */
@@ -105,10 +126,11 @@ async function nextPaint() {
 
 async function scan() {
   const id = ++scanId;
-  overlay.replaceChildren();
+  clearOverlay();
   dishList.replaceChildren();
   setStatus("Reading menu…");
   let dishes: Dish[];
+  let boxes: Box[];
   // Getting the picture's pixels blocks the page for a moment, so show it first.
   await nextPaint();
   const start = performance.now();
@@ -124,6 +146,7 @@ async function scan() {
       saveText(key, lines);
     }
     dishes = findDishes(lines);
+    boxes = lines.map(({ box }) => box);
   } catch (error) {
     console.error(error);
     setStatus("Could not read the menu. Try again.");
@@ -132,6 +155,7 @@ async function scan() {
   if (id !== scanId) {
     return;
   }
+  textBoxes = boxes;
   // Shown while we find the best image size for reading small text quickly on real phones.
   const timing = `Read ${frame.width}×${frame.height} in ${((performance.now() - start) / 1000).toFixed(1)} s.`;
   if (dishes.length === 0) {
@@ -145,6 +169,7 @@ async function scan() {
   for (const dish of dishes) {
     showDish(dish, id);
   }
+  placeDishes();
 }
 
 /** Adds a marker over `dish` in the frame and a row for it in the list, then fills in its picture. */
@@ -152,8 +177,13 @@ function showDish(dish: Dish, id: number) {
   const marker = document.createElement("button");
   marker.className = "marker loading";
   marker.setAttribute("aria-label", dish.name);
-  positionMarker(marker, dish);
-  overlay.append(marker);
+  // The words on the menu do the same as the dish in the list, which is what a keyboard or screen reader uses.
+  const words = document.createElement("button");
+  words.className = "words";
+  words.tabIndex = -1;
+  words.setAttribute("aria-hidden", "true");
+  placed.set(dish, { marker, words });
+  overlay.append(words, marker);
 
   const row = document.createElement("li");
   const rowButton = document.createElement("button");
@@ -164,6 +194,7 @@ function showDish(dish: Dish, id: number) {
   const match = document.createElement("small");
   name.append(match);
   rowButton.append(thumbnail, name);
+  words.addEventListener("click", () => rowButton.click());
   row.append(rowButton);
   row.className = "loading";
   dishList.append(row);
@@ -229,22 +260,64 @@ function loadPhoto(image: HTMLImageElement, url: string, onFailed: () => void) {
   image.src = url;
 }
 
-/** Width of a marker, which `style.css` sets too. */
-const MARKER_SIZE = 44;
+/** Where the frame is in `viewer` when it isn't zoomed, and how many screen pixels each of its own is. */
+function frameArea() {
+  const [width, height] = [viewer.clientWidth, viewer.clientHeight];
+  const scale = Math.min(width / frame.width, height / frame.height);
+  const left = (width - frame.width * scale) / 2;
+  const top = (height - frame.height * scale) / 2;
+  return { scale, left, top, right: width - left, bottom: height - top };
+}
 
-/**
- * Places `marker` just right of the dish's line, but still on screen,
- * mapping frame pixels to where the frame is shown.
- */
-function positionMarker(marker: HTMLElement, dish: Dish) {
-  const rect = frame.getBoundingClientRect();
-  const scale = Math.min(rect.width / frame.width, rect.height / frame.height);
-  const offsetX = (rect.width - frame.width * scale) / 2;
-  const offsetY = (rect.height - frame.height * scale) / 2;
-  const { left, top, width, height } = dish.line.box;
-  const x = offsetX + (left + width) * scale + 4;
-  marker.style.left = `${Math.min(x, rect.width - MARKER_SIZE - 4)}px`;
-  marker.style.top = `${offsetY + (top + height / 2) * scale}px`;
+/** Keeps the frame on screen, and lets all of it be moved out from under the list. */
+function limitView({ scale, x, y }: View): View {
+  const { left, top, right, bottom } = frameArea();
+  const shown = results.hidden ? viewer.clientHeight : results.offsetTop;
+  return {
+    scale,
+    x: keepInside(x, scale, { start: left, end: right }, { start: 0, end: viewer.clientWidth }),
+    y: keepInside(y, scale, { start: top, end: bottom }, { start: 0, end: shown }),
+  };
+}
+
+function showView(next: View) {
+  view = next;
+  // It would cover part of what was zoomed in on.
+  status.classList.toggle("covering", view.scale > 1);
+  frame.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+  placeDishes();
+}
+
+/** Where a part of the frame is on screen. */
+function onScreen({ left, top, width, height }: Box): Box {
+  const area = frameArea();
+  const scale = area.scale * view.scale;
+  return {
+    left: view.x + area.left * view.scale + left * scale,
+    top: view.y + area.top * view.scale + top * scale,
+    width: width * scale,
+    height: height * scale,
+  };
+}
+
+/** Places each dish's words over its line, and its marker next to that. */
+function placeDishes() {
+  const dishes = [...placed.keys()].map(({ line }) => onScreen(line.box));
+  const spots = placeMarkers(dishes, textBoxes.map(onScreen), viewer.clientWidth);
+  [...placed.values()].forEach(({ marker, words }, i) => {
+    const [box, spot] = [dishes[i], spots[i]];
+    if (!box || !spot) {
+      return;
+    }
+    words.style.left = `${box.left}px`;
+    words.style.top = `${box.top}px`;
+    words.style.width = `${box.width}px`;
+    words.style.height = `${box.height}px`;
+    marker.style.left = `${spot.left}px`;
+    marker.style.top = `${spot.top}px`;
+    marker.style.width = `${spot.size}px`;
+    marker.style.height = `${spot.size}px`;
+  });
 }
 
 /** What the photo is of, if that isn't just the name on the menu. */

@@ -24,9 +24,13 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
+  /* Only the picture zooms (`src/zoom.ts`), so that everything else stays readable. */
+  touch-action: pan-x pan-y;
 }
 
 #viewer {
+  overflow: hidden;
+  touch-action: none;
   position: fixed;
   inset: 0 0 calc(env(safe-area-inset-bottom) + 96px);
 }
@@ -44,6 +48,10 @@ body {
   vertical-align: top;
 }
 
+#frame {
+  transform-origin: 0 0;
+}
+
 #status {
   position: fixed;
   top: calc(env(safe-area-inset-top) + 16px);
@@ -56,13 +64,22 @@ body {
   text-align: center;
 }
 
+#status.covering {
+  display: none;
+}
+
+.words {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
 .marker {
   position: absolute;
-  width: 44px;
-  height: 44px;
   padding: 0;
-  transform: translateY(-50%);
-  border: 2px solid var(--accent);
+  border: 1px solid var(--accent);
   border-radius: 50%;
   overflow: hidden;
   background: var(--panel);

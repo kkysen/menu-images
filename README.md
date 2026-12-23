@@ -24,7 +24,9 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
    For the rest, it searches Wikipedia, in the menu's language, and Wikimedia Commons,
    then shows the most similar dish in the list.
    No API key or server needed.
-5. A photo appears next to each dish and in a list; tap one for a bigger photo and a description.
+5. A photo appears next to each dish and in a list; tap one, or its name on the menu,
+   for a bigger photo and a description.
+   Pinching or double tapping zooms only the menu (`src/zoom.ts`).
 
 The OCR models, runtime, and the list of dishes (about 30 MB) download the first time, then stay cached, so scanning works offline.
 
