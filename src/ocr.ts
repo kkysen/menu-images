@@ -297,6 +297,7 @@ async function recognize(
     text: alphabet.rightToLeft ? fixDirection(text) : text,
     confidence,
     box: { left: box.x - box.width / 2, top: box.y - height / 2, width: box.width, height },
+    size: box.height,
   };
 }
 

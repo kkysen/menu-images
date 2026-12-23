@@ -6,6 +6,8 @@ export type TextLine = {
   text: string;
   confidence: number;
   box: { left: number; top: number; width: number; height: number };
+  /** The height of its text, which is less than that of `box` if it's tilted. */
+  size: number;
 };
 
 type Point = [x: number, y: number];

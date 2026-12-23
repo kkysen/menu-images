@@ -90,12 +90,16 @@ const SHORT_WORDS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Scr
 
 /** Removes prices and leaders like `.....` from a menu line. */
 function cleanLine(text: string): string {
-  return text
-    .replace(PRICE, " ")
-    .replace(/[.·•_\-–—]{2,}/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/^[^\p{L}]+|[^\p{L}\p{M})）]+$/gu, "")
-    .trim();
+  return (
+    text
+      // Like "(3pc)" or "(6oz)".
+      .replace(/[(（][^)）]*\p{Nd}[^)）]*[)）]/gu, " ")
+      .replace(PRICE, " ")
+      .replace(/[.·•_\-–—]{2,}/g, " ")
+      .replace(/\s+/g, " ")
+      .replace(/^[^\p{L}]+|[^\p{L}\p{M})）]+$/gu, "")
+      .trim()
+  );
 }
 
 /** Guesses whether a cleaned line is a dish name rather than a header, description, or note. */
@@ -125,12 +129,77 @@ export type Dish = {
   line: TextLine;
 };
 
+/** Whether nearly all of a menu's dishes aren't in capitals, so that what is must be a header. */
+function capitalsAreHeaders(names: readonly string[]): boolean {
+  const cased = names.filter((name) => /\p{Lu}/u.test(name));
+  return cased.filter((name) => !isAllCapitals(name)).length >= cased.length * 0.6;
+}
+
+function isAllCapitals(name: string): boolean {
+  return /\p{Lu}.*\p{Lu}/u.test(name) && !/\p{Ll}/u.test(name);
+}
+
+/** How big the text of a description is at most, compared with the dish's name above it. */
+const DESCRIPTION_SIZE = 0.87;
+
+/**
+ * Finds the lines right under a bigger one, or under or next to another one of those, which describe the dish.
+ * Lines with a price are dishes themselves.
+ */
+function findDescriptions(
+  lines: readonly TextLine[],
+  isHeader: (line: TextLine) => boolean,
+): Set<TextLine> {
+  const descriptions = new Set<TextLine>();
+  const middle = ({ box }: TextLine) => box.top + box.height / 2;
+  const isPrice = ({ text }: TextLine) => /\p{Nd}/u.test(text) && !/\p{L}{3}/u.test(text);
+  for (const line of lines.toSorted((a, b) => middle(a) - middle(b))) {
+    const { box, size } = line;
+    const inRow = lines.filter((other) => {
+      return other !== line && Math.abs(middle(other) - middle(line)) < size / 2;
+    });
+    const hasPrice =
+      /\p{Nd}\s*$/u.test(line.text) ||
+      inRow.some((other) => {
+        const gap = other.box.left - box.left - box.width;
+        // Closer than any other text, or it's the price of the next column.
+        return isPrice(other) && gap > -size && gap < 15 * size;
+      });
+    if (hasPrice || isPrice(line)) {
+      continue;
+    }
+    const continues = inRow.some((other) => {
+      const gap = box.left - other.box.left - other.box.width;
+      return descriptions.has(other) && gap > -size && size < 1.2 * other.size;
+    });
+    const isUnder = lines.some((above) => {
+      const down = middle(line) - middle(above);
+      return (
+        !isHeader(above) &&
+        down > size / 2 &&
+        down < 1.3 * above.size &&
+        Math.abs(above.box.left - box.left) < 1.5 * size &&
+        (size < DESCRIPTION_SIZE * above.size ||
+          (descriptions.has(above) && size < 1.2 * above.size))
+      );
+    });
+    if (continues || isUnder) {
+      descriptions.add(line);
+    }
+  }
+  return descriptions;
+}
+
 /** Picks out the lines of a menu that look like dish names. */
 export function findDishes(lines: TextLine[]): Dish[] {
   const seen = new Set<string>();
   const dishes: Dish[] = [];
-  for (const line of lines) {
-    if (line.confidence < 0.7) {
+  const readable = lines.filter(({ confidence }) => confidence >= 0.7);
+  const skipCapitals = capitalsAreHeaders(readable.map(({ text }) => cleanLine(text)));
+  const isHeader = ({ text }: TextLine) => skipCapitals && isAllCapitals(cleanLine(text));
+  const descriptions = findDescriptions(readable, isHeader);
+  for (const line of readable) {
+    if (isHeader(line) || descriptions.has(line)) {
       continue;
     }
     const name = cleanLine(line.text);
