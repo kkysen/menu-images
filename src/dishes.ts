@@ -94,14 +94,18 @@ const CURRENCY = String.raw`(?:\p{Sc}|元|円|圆|圓|원|บาท|руб\.?|р
 const AMOUNT = String.raw`(?:\p{Nd}+(?:[.,-]\p{Nd}+)*|[.,]\p{Nd}{2})(?:\s*[\p{Sc}E]\s*\p{Nd}{2})?`;
 const PRICE = String.raw`(?:${CURRENCY}\s*)?${AMOUNT}(?:\s*${CURRENCY})?`;
 const PRICE_ONLY = new RegExp(String.raw`^${PRICE}(?:\s*[/|]\s*${PRICE})?$`, "iu");
-const TRAILING_PRICE = new RegExp(String.raw`(?:^|[\s.·•…_]|(?=\p{Sc}))(${PRICE})$`, "iu");
+const TRAILING_PRICE = new RegExp(
+  String.raw`(?:^|[\s.·•…_]|(?<=[)）])|(?=\p{Sc}))(${PRICE})$`,
+  "iu",
+);
+const SERVINGS = new RegExp(String.raw`(?:^|\s+|(?<=[)）]))[x×]\s*\d{1,2}(?=\s+${PRICE}$|$)`, "iu");
 /** Scripts whose words aren't spaced apart, or where a letter says more than in the Latin one. */
 const SHORT_WORDS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const ITEM_NUMBER = /^(?:#?\d{1,3}\s*[.):]\s*|[a-z]\)\s*|\d{1,3}\s+(?=\p{Lu}))/u;
 const BOILERPLATE =
   /^(?:(?:x-?)?(?:sm|med|lg|xl)|fresh|ordering|classic or diet|plat de jour|.*\b(?:and|or|with|of|et|de|aux))$/iu;
 const NOTE =
-  /^(?:as a meal|gift cards?|served with|choice of|add(?:itional)?|includes?|we serve|please|all (?:entrees|dishes|prices)|formules?)\b|^entr\p{L}{1,3}\s*\+/iu;
+  /^(?:as a meal|gift cards?|served with|choice of|add(?:itional)?|includes?|we serve|please|all (?:entrees|dishes|prices)|formules?|avec|aux|with)\b|^entr\p{L}{1,3}\s*\+/iu;
 
 export type Dish = {
   name: string;
@@ -112,10 +116,13 @@ export type Dish = {
   price?: string;
 };
 
-type Row = Dish & { numbered: boolean; sentence: boolean };
+type Row = Dish & { numbered: boolean; sentence: boolean; priceLeft?: number };
 
 function parseRow(line: TextLine): Row {
-  let text = line.text.trim().replace(/\s+/g, " ");
+  const original = line.text.trim().replace(/\s+/g, " ");
+  // Remove the serving count first so "x 6 $11" isn't read as a price with cents.
+  let text = original.replace(SERVINGS, "");
+  const counted = text !== original;
   const numbered = ITEM_NUMBER.test(text);
   text = text.replace(ITEM_NUMBER, "");
   // Preserve the numbers in names like "Chicken 65" even if the price was detected separately.
@@ -127,11 +134,16 @@ function parseRow(line: TextLine): Row {
   if (price) {
     text = text.slice(0, -price.length).trim();
   }
-  const sentence = /[^.\s·•…][.,;。、，]\s*$/.test(text);
-  const name = text
+  // A parenthesis can continue onto the next line, ending the first line in a comma.
+  // A serving count after it describes the order, even when OCR drops the space.
+  if (counted) text = text.replace(/\s*[(（][^)）]*[)）]$/u, "");
+  text = text
+    .replace(/\s*[(（][^)）]*\s(?:and|et)\s[^)）]*[)）]$/iu, "")
     .replace(/[(（][^)）]*(?:\p{Nd}|[,;])[^)）]*[)）]|[(（](?:v|vg|gf|vegan|spicy)[)）]/giu, " ")
     .replace(/\s*[(（][^)）]*$/u, "")
-    .replace(/\s+[-–]\s+\p{Ll}.*$/u, "")
+    .replace(/\s+[-–]\s+\p{Ll}.*$/u, "");
+  const sentence = /[^.\s·•…][.,;。、，]\s*$/.test(text);
+  const name = text
     .replace(/[.·•_\-–\u2014]{2,}/g, " ")
     .replace(/\s+/g, " ")
     .replace(/^[^\p{L}\p{Nd}]+|[^\p{L}\p{M}\p{Nd})）]+$/gu, "")
@@ -163,8 +175,54 @@ function pairPrices(rows: Row[], prices: TextLine[]) {
     }
     if (nearest && !nearest.price) {
       nearest.price = price.text.trim();
+      nearest.priceLeft = price.box.left;
     }
   }
+}
+
+/**
+ * Work back from a price through lowercase continuations on the same baseline.
+ * A separate initial can overlap the rest of its word on a handwritten menu.
+ */
+function joinFragments(rows: Row[]): Row[] {
+  const consumed = new Set<Row>();
+  const ordered = rows.toSorted((a, b) => b.line.box.left - a.line.box.left);
+  for (const row of ordered) {
+    if (!row.price) continue;
+    for (const part of ordered) {
+      if (!/^\p{Ll}/u.test(row.name) || row.numbered) break;
+      if (consumed.has(part) || part.price || part.sentence || isAllCapitals(part.name)) continue;
+      const a = part.line;
+      const b = row.line;
+      const gap = b.box.left - a.box.left - a.box.width;
+      const size = Math.min(a.size, b.size);
+      if (
+        a.box.left >= b.box.left ||
+        gap < -0.5 * size ||
+        gap > 2 * size ||
+        Math.max(a.size, b.size) > 2 * size ||
+        Math.abs(middle(a) - middle(b)) > 0.42 * size
+      )
+        continue;
+      const space = gap < 0 && /^\p{Lu}$/u.test(part.name) ? "" : " ";
+      const top = Math.min(a.box.top, b.box.top);
+      const joined: TextLine = {
+        text: a.text + space + b.text,
+        confidence: Math.min(a.confidence, b.confidence),
+        size: Math.max(a.size, b.size),
+        box: {
+          left: a.box.left,
+          top,
+          width: b.box.left + b.box.width - a.box.left,
+          height: Math.max(a.box.top + a.box.height, b.box.top + b.box.height) - top,
+        },
+      };
+      // Reparse so that a note opened in the first fragment stays out of the name.
+      Object.assign(row, parseRow(joined));
+      consumed.add(part);
+    }
+  }
+  return rows.filter((row) => !consumed.has(row));
 }
 
 function looksLikeDish({ name, price, numbered, sentence }: Row): boolean {
@@ -193,6 +251,16 @@ function isAllCapitals(name: string): boolean {
   return /\p{Lu}.*\p{Lu}/u.test(name) && !/\p{Ll}/u.test(name);
 }
 
+/** A heading can be centered over the whole column, including the gap before its prices. */
+function centeredOver(header: TextLine, row: Row): boolean {
+  const { line, priceLeft } = row;
+  if (priceLeft === undefined) return false;
+  const offset = center(header) - line.box.left;
+  return (
+    offset > 2 * line.size && Math.abs(offset - (priceLeft - line.box.left) / 2) < 1.5 * header.size
+  );
+}
+
 /** Recognizes headings by their typography relative to this menu's dishes. */
 function findHeaders(rows: Row[], normalSize: number): Set<Row> {
   const cased = rows.filter(({ name }) => /\p{Lu}/u.test(name));
@@ -209,7 +277,13 @@ function findHeaders(rows: Row[], normalSize: number): Set<Row> {
       return (
         !numbered &&
         isAllCapitals(name) &&
-        (skipCapitals || line.size > normalSize * 1.17) &&
+        (skipCapitals ||
+          line.size > normalSize * 1.17 ||
+          (line.size > normalSize * 1.1 &&
+            rows.some((row) => {
+              const down = middle(row.line) - middle(line);
+              return down > 0 && down < 3 * line.size && centeredOver(line, row);
+            }))) &&
         !/[\p{Nd}*+]/u.test(line.text)
       );
     }),
@@ -250,15 +324,29 @@ function findDescriptions(rows: Row[], headers: ReadonlySet<Row>): Set<Row> {
   return descriptions;
 }
 
+/** A damaged initial sometimes looks like a digit, as in "2Ocken Curry" under CHICKEN.
+ * Only restore a word from this heading when most of its letters are still there.
+ */
+function repairInitial({ name, line }: Dish, heading: string): string {
+  if (line.confidence >= 0.8 || !/^\p{Lu}{6,}$/u.test(heading)) return name;
+  const first = name.match(/^\d\p{L}{4,}(?=\s|$)/u)?.[0];
+  if (!first || Math.abs(heading.length - first.length) > 2) return name;
+  const suffix = heading.slice(-Math.max(4, Math.ceil(heading.length / 2)));
+  if (!first.toUpperCase().endsWith(suffix)) return name;
+  return heading.slice(0, 1) + heading.slice(1).toLowerCase() + name.slice(first.length);
+}
+
 /** Prefer headings over this column. A heading centered over several columns can span them. */
-function findSections(dishes: Dish[], headers: ReadonlySet<Row>) {
+function findSections(dishes: Row[], headers: ReadonlySet<Row>) {
   const ordered = [...headers].sort((a, b) => b.line.box.top - a.line.box.top);
-  const aligned = (header: Row, { line }: Dish) => {
+  const aligned = (header: Row, row: Row) => {
+    const { line } = row;
     const size = Math.max(header.line.size, line.size);
     const offset = center(header.line) - line.box.left;
     return (
       Math.abs(header.line.box.left - line.box.left) < 2 * size ||
-      (offset >= -size && offset < Math.max(line.box.width, 7 * size))
+      (offset >= -size && offset < Math.max(line.box.width, 7 * size)) ||
+      centeredOver(header.line, row)
     );
   };
   const spanning = ordered.filter(
@@ -274,6 +362,7 @@ function findSections(dishes: Dish[], headers: ReadonlySet<Row>) {
     const header = ordered.find((h) => above(h) && aligned(h, dish)) ?? spanning.find(above);
     if (header) {
       dish.section = header.name;
+      dish.name = repairInitial(dish, header.name);
     }
   }
 }
@@ -282,12 +371,13 @@ function findSections(dishes: Dish[], headers: ReadonlySet<Row>) {
 export function findDishes(lines: readonly TextLine[]): Dish[] {
   const readable = lines.filter(({ confidence }) => confidence >= 0.63);
   const prices = readable.filter(({ text }) => PRICE_ONLY.test(text.trim()));
-  const rows = readable
+  const fragments = readable
     .filter((line) => !prices.includes(line))
     .map(parseRow)
     .filter(({ name }) => /\p{L}/u.test(name))
     .sort((a, b) => middle(a.line) - middle(b.line));
-  pairPrices(rows, prices);
+  pairPrices(fragments, prices);
+  const rows = joinFragments(fragments);
   // Known headers would make the usual size too big on a short menu.
   const sizes = rows
     .filter(({ name }) => !NON_DISHES.has(name.toLowerCase()))
@@ -297,9 +387,9 @@ export function findDishes(lines: readonly TextLine[]): Dish[] {
   const hasColumns = rows.filter(({ price }) => price).length >= 3;
   const headers = findHeaders(rows, normalSize);
   const descriptions = findDescriptions(rows, headers);
-  const dishes: Dish[] = [];
+  const dishes: Row[] = [];
   for (const row of rows) {
-    const { line, name, price } = row;
+    const { line, price } = row;
     if (headers.has(row) || descriptions.has(row) || !looksLikeDish(row)) {
       continue;
     }
@@ -309,16 +399,23 @@ export function findDishes(lines: readonly TextLine[]): Dish[] {
     if (!price && hasColumns && line.size < normalSize * 0.8) {
       continue;
     }
-    dishes.push({ line, name, ...(price && { price }) });
+    dishes.push(row);
   }
   findSections(dishes, headers);
   const seen = new Set<string>();
-  return dishes.filter(({ name, section }) => {
-    const key = [name, section].join("|").toLowerCase();
-    if (seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    return true;
-  });
+  return dishes
+    .filter(({ name, section }) => {
+      const key = [name, section].join("|").toLowerCase();
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    })
+    .map(({ line, name, section, price }) => ({
+      line,
+      name,
+      ...(section && { section }),
+      ...(price && { price }),
+    }));
 }

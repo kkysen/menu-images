@@ -43,7 +43,7 @@
   {
     "file": "carlos.jpg",
     "sha256": "186f614ca7cc9c5e6f359e9b1e57ee574e9e0afaff83d57f76238c6687d4370b",
-    "minimum": 11,
+    "minimum": 12,
     "url": "https://upload.wikimedia.org/wikipedia/commons/d/de/Carlos_Menu.jpg",
     "dishes": [
       "Masala Dosa",
@@ -83,7 +83,7 @@
   {
     "file": "rizpai.jpg",
     "sha256": "1152722f61ea191d28bdc3be0abb8b13f013bdf46f11626b87f2885e5e9c0bf3",
-    "minimum": 2,
+    "minimum": 7,
     "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Menu_du_jour_d%27un_restaurant_asiatique_lyonnais_en_2017.jpg",
     "dishes": [
       "Nems porc ou poulet",

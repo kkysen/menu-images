@@ -160,3 +160,92 @@ test("keeps the same name in two different sections", () => {
     ],
   );
 });
+
+test("joins a split initial and lowercase fragments back to the price, with a single hit area", () => {
+  const parts = [
+    line("B", 10, 50, 24),
+    line("eignets", 17, 52, 20),
+    line("aux", 100, 57, 14),
+    line("crevettes ×3", 140, 48, 24),
+    line("5€00", 290, 50, 20),
+    line("Nems", 10, 100, 24),
+    line("porc ou poulet", 84, 100, 18),
+    line("x4", 230, 100, 20),
+    line("5€00", 290, 100, 20),
+  ];
+  const dishes = findDishes(parts.toReversed());
+  assert.deepEqual(
+    dishes.map(({ name, price }) => [name, price]),
+    [
+      ["Beignets aux crevettes", "5€00"],
+      ["Nems porc ou poulet", "5€00"],
+    ],
+  );
+  assert.deepEqual(dishes[0]?.line.box, { left: 10, top: 48, width: 250, height: 26 });
+});
+
+test("keeps neighboring columns and item numbers separate", () => {
+  const dishes = findDishes([
+    line("Pork", 0, 50, 20),
+    line("7", 55, 50, 20),
+    line("egg rolls", 80, 50, 20),
+    line("9", 220, 50, 20),
+    line("Chicken", 0, 110, 20),
+    line("3. noodles", 88, 110, 20),
+    line("6", 220, 110, 20),
+  ]);
+  assert.deepEqual(
+    dishes.map(({ name }) => name),
+    ["Pork", "egg rolls", "Chicken", "noodles"],
+  );
+});
+
+test("drops ingredient lists and serving counts while keeping meaningful variants", () => {
+  assert.deepEqual(
+    names(
+      "Salade Rizpai (porc et poulet) 5€50",
+      "Bi cuon (rouleaux frais au porc)x2",
+      "Bò Bún (crudités, vermicelles, nems,",
+      "Maxi Bò Bún (formule +4E)14E90",
+      "Wings x 6 $11",
+      "Udon (Spicy Tofu) $15",
+    ),
+    ["Salade Rizpai", "Bi cuon", "Bò Bún", "Maxi Bò Bún", "Wings", "Udon (Spicy Tofu)"],
+  );
+  const dishes = findDishes([
+    line("Bò kho (bœuf", 0, 10, 20),
+    line("mijoté", 128, 10, 20),
+    line("11€00", 210, 10, 20),
+  ]);
+  assert.equal(dishes[0]?.name, "Bò kho");
+  assert.equal(dishes[0]?.price, "11€00");
+  assert.equal(findDishes([line("Wings x 6 $11", 0, 0, 20)])[0]?.price, "$11");
+});
+
+test("recognizes headings centered between short names and a distant price column", () => {
+  const dishes = findDishes([
+    line("DOSA", 150, 0, 26),
+    line("PLAIN DOSA", 0, 30, 20),
+    line("10", 370, 30, 20),
+    line("SABJI", 150, 60, 23),
+    line("dal tarka", 0, 90, 20),
+    line("14", 370, 90, 20),
+    line("DAL FRI", 0, 115, 20),
+    line("16", 370, 115, 20),
+    line("CHICKEN", 140, 150, 23),
+    { ...line("2Ocken Curry", 0, 180, 20), confidence: 0.7 },
+    line("50", 370, 180, 20),
+    line("7UP", 0, 210, 20),
+    line("25", 370, 210, 20),
+  ]);
+  assert.deepEqual(
+    dishes.map(({ name, section }) => [name, section]),
+    [
+      ["PLAIN DOSA", "DOSA"],
+      ["dal tarka", "SABJI"],
+      ["DAL FRI", "SABJI"],
+      ["Chicken Curry", "CHICKEN"],
+      ["7UP", "CHICKEN"],
+    ],
+  );
+});
