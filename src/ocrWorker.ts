@@ -1,16 +1,19 @@
 import { env, InferenceSession, Tensor } from "onnxruntime-web";
 import { LATIN } from "./alphabets";
 import type { ReaderAssets } from "./readerAssets";
+import { HEIGHT, prepareSample, scriptHints, WIDTH } from "./scriptHints";
 import { findTextBoxes, joinSplitLines, type TextBox } from "./textBoxes";
 
 export type OcrRequest =
   | { type: "load"; base: string; wasm: Blob; reader: ReaderAssets; detector?: Blob }
   | { type: "loadAlphabet"; alphabet: string; reader?: ReaderAssets }
   | { type: "detect"; image: ImageBitmap }
+  | { type: "classify"; lines: ImageBitmap[] }
   | { type: "recognize"; line: ImageBitmap; alphabet: string; contrast?: boolean };
 export type OcrResponse =
   | { type: "loaded" }
   | { type: "detected"; boxes: TextBox[] }
+  | { type: "scripts"; hints: string[] }
   | { type: "recognized"; text: string; confidence: number };
 export type OcrReply = { id: number } & ({ response: OcrResponse } | { error: string });
 
@@ -21,6 +24,7 @@ const OPTIONS = { logSeverityLevel: 3 } as const;
 const DETECT_MULTIPLE = 32;
 
 let detector: InferenceSession | undefined;
+let classifier: InferenceSession | undefined;
 type Recognizer = { session: InferenceSession; characters: string[] };
 /** The model for the Latin alphabet, then the last other one used, since each takes about 60 MB. */
 const recognizers = new Map<string, Recognizer>();
@@ -123,6 +127,27 @@ async function detect(image: ImageBitmap): Promise<TextBox[]> {
   }));
 }
 
+/** Use the existing runtime on the first worker. Only uncertain multilingual scans need this file. */
+async function classify(lines: ImageBitmap[]) {
+  const size = HEIGHT * WIDTH;
+  const input = new Float32Array(lines.length * size);
+  lines.forEach((line, i) => {
+    const width = Math.max(1, Math.round((line.width * HEIGHT) / line.height));
+    prepareSample(pixelsOf(line, width, HEIGHT), width, input.subarray(i * size, (i + 1) * size));
+  });
+  if (!classifier) {
+    const url = new URL("../data/alphabets.onnx", import.meta.url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(2500) });
+    if (!response.ok) return [];
+    classifier = await InferenceSession.create(await response.arrayBuffer(), OPTIONS);
+  }
+  const { data } = await run(
+    classifier,
+    new Tensor("float32", input, [lines.length, 1, HEIGHT, WIDTH]),
+  );
+  return scriptHints(data);
+}
+
 async function recognize(line: ImageBitmap, alphabet: string, contrast = false) {
   const recognizer = recognizers.get(alphabet);
   const { width, height } = line;
@@ -173,6 +198,8 @@ async function respond(request: OcrRequest): Promise<OcrResponse> {
       return { type: "loaded" };
     case "detect":
       return { type: "detected", boxes: await detect(request.image) };
+    case "classify":
+      return { type: "scripts", hints: await classify(request.lines) };
     case "recognize":
       return {
         type: "recognized",

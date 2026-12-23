@@ -8,7 +8,8 @@ import photos from "./menus.json";
 
 const output = process.env["RESULTS_DIR"] ?? ".scratch/benchmark";
 const args = process.argv.slice(2);
-const requested = new Set(args.filter((arg) => arg !== "--download"));
+const withoutHints = args.includes("--without-hints");
+const requested = new Set(args.filter((arg) => arg !== "--download" && arg !== "--without-hints"));
 
 type Menu = { id: string; image: string; minimum: number; dishes: string[]; generated: boolean };
 
@@ -69,11 +70,15 @@ await testApp(async (browser, url) => {
   const errors: Error[] = [];
   page.on("pageerror", (error) => errors.push(error));
   // Use the local models and catalog without sending dish names or loading remote thumbnails.
-  await page
-    .context()
-    .route("**/*", (route) =>
-      route.request().url().startsWith(url) ? route.continue() : route.abort(),
-    );
+  let skippedHints = 0;
+  await page.context().route("**/*", (route) => {
+    const src = route.request().url();
+    if (withoutHints && /\/assets\/alphabets-[^/]+\.onnx$/.test(src)) {
+      skippedHints++;
+      return route.abort();
+    }
+    return src.startsWith(url) ? route.continue() : route.abort();
+  });
   await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { value: false }));
   const models: string[] = [];
   page.on("request", (request) => {
@@ -103,7 +108,11 @@ await testApp(async (browser, url) => {
     });
     const start = performance.now();
     await page.locator("#upload").setInputFiles(image);
-    await page.locator("#results:visible, #recovery:visible").waitFor({ timeout: 120000 });
+    await page.waitForFunction(
+      () => document.querySelector("#results:not([hidden]), #recovery:not([hidden])"),
+      undefined,
+      { timeout: 120000 },
+    );
     const ms = Math.round(performance.now() - start);
     const status = await page.locator("#status").textContent();
     assert(!status?.includes("Couldn’t"), `${id} failed: ${status}`);
@@ -127,6 +136,10 @@ await testApp(async (browser, url) => {
       total += dishes.length;
     }
     if (hits < minimum || (!dishes.length && data.names.length)) failures.push(id);
+    const extra = models.filter((reader) => reader !== "latin");
+    if (!withoutHints && extra.length > (generated && id !== "french" ? 1 : 0)) {
+      failures.push(`${id} loaded unnecessary readers: ${extra.join(", ")}`);
+    }
     console.log(
       `${id} ${hits}/${dishes.length}, ${data.names.length} cards, ${ms} ms, longest stall ${Math.max(0, ...data.delays)} ms, readers: ${models.join(", ") || "warm"}`,
       missing.length ? `missing ${missing.join(", ")}` : "",
@@ -138,6 +151,7 @@ await testApp(async (browser, url) => {
     await page.locator("#new-scan").click();
   }
   if (total) console.log(`Selected names on photos: ${found}/${total}`);
+  if (withoutHints) assert(skippedHints, "Choose a menu that needs a second reader");
   assert.deepEqual(errors, []);
   assert.deepEqual(failures, [], "Regressions in menu recognition");
 });

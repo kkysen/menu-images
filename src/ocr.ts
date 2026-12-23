@@ -210,7 +210,13 @@ async function findAlphabet(
 ): Promise<{ alphabet: Alphabet; samples: Map<TextBox, TextLine> } | undefined> {
   // The longest lines say the most.
   const samples = boxes.toSorted((a, b) => b.width - a.width).slice(0, SAMPLES);
-  for (const alphabet of likelyAlphabets()) {
+  signal.throwIfAborted();
+  const lines = samples.map((box) => cropLine(canvas, box));
+  const prediction = await workers[0]
+    ?.send({ type: "classify", lines }, lines)
+    .catch(() => undefined);
+  const hints = prediction?.type === "scripts" ? prediction.hints : [];
+  for (const alphabet of likelyAlphabets(hints)) {
     signal.throwIfAborted();
     onProgress(`Checking for ${alphabet.name}`);
     // In only one worker, since most alphabets aren't the right one.
@@ -298,9 +304,9 @@ function rememberAlphabet({ id }: Alphabet) {
   }
 }
 
-/** The other alphabets: first those of earlier menus, then those of the phone's languages. */
-function likelyAlphabets(): Alphabet[] {
-  const saved = savedAlphabets();
+/** Try the predicted scripts first, then those of earlier menus and the phone's languages. */
+function likelyAlphabets(hints: string[]): Alphabet[] {
+  const saved = [...hints, ...savedAlphabets()];
   const languages = navigator.languages.map((language) => language.replace(/-.*$/, ""));
   const rank = ({ id, languages: written }: Alphabet) => {
     const index = saved.indexOf(id);
@@ -386,13 +392,11 @@ async function detect(worker: OcrWorker | undefined, canvas: HTMLCanvasElement) 
   }));
 }
 
-async function recognize(
-  worker: OcrWorker,
+function cropLine(
   canvas: HTMLCanvasElement,
   box: TextBox,
-  alphabet: Alphabet,
   crop: Crop = { stretch: 1, height: 1, contrast: false },
-): Promise<TextLine> {
+): ImageBitmap {
   const scale = LINE_HEIGHT / box.height;
   const width = Math.min(
     MAX_LINE_WIDTH,
@@ -424,9 +428,19 @@ async function recognize(
     partWidth,
     partHeight,
   );
-  const line = lineCanvas.transferToImageBitmap();
+  return lineCanvas.transferToImageBitmap();
+}
+
+async function recognize(
+  worker: OcrWorker,
+  canvas: HTMLCanvasElement,
+  box: TextBox,
+  alphabet: Alphabet,
+  crop?: Crop,
+): Promise<TextLine> {
+  const line = cropLine(canvas, box, crop);
   const response = await worker.send(
-    { type: "recognize", line, alphabet: alphabet.id, contrast: crop.contrast },
+    { type: "recognize", line, alphabet: alphabet.id, contrast: !!crop?.contrast },
     [line],
   );
   if (response.type !== "recognized") {

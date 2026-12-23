@@ -15,8 +15,11 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
 2. PaddleOCR's models read the text on the phone itself, with ONNX Runtime Web:
    PP-OCRv4 finds the lines of text, and PP-OCRv5's model for the Latin alphabet reads them,
    several at once in workers (`src/ocr.ts`).
-   If that doesn't work for many of them, it tries the models for other alphabets (`src/alphabets.ts`),
-   until one of them can: Chinese and Japanese, Korean, Thai, Cyrillic, Arabic, Hindi, Greek, Tamil, or Telugu.
+   When many lines are uncertain, a small local model (`data/alphabets.onnx`) looks at up to five crops
+   to choose which reader to try first.
+   The reader must still recognize the script.
+   If the prediction is wrong or unavailable, scanning continues with previous menus' scripts,
+   the phone's languages, and the remaining readers in `src/alphabets.ts`.
    Each is 8 to 17 MB, and only downloaded when it's first tried.
    They can also be chosen by hand.
    The text of an uploaded picture is saved, so the same one is instant the next time.
@@ -71,6 +74,8 @@ The tests serve `dist/` under a subpath on loopback and block external photo req
   Set `$SCREENSHOTS` to a directory such as `.scratch/screens` to save screenshots.
 - `bun run benchmark languages` uploads 12 generated menus on an English browser.
   The images in `scripts/browser/languages/` use Noto Sans and have fixed pixels across platforms.
+  The test allows at most one additional reader per menu.
+  Use `bun run benchmark thai --without-hints` to block the small model and exercise fallback.
 - `bun run benchmark photos --download` fetches the missing Wikimedia Commons originals into `.scratch/menu-samples/` and checks their hashes.
   Omit `--download` on later runs.
   Use `bun run benchmark` to run both sets, or pass menu names such as `bun run benchmark rizpai thai`.
@@ -83,6 +88,16 @@ Generated menus require exact names.
 On the six real menus, `src/dishKey.ts` ignores differences such as accents, spaces, and capitalization.
 These counts measure recall on selected names.
 The back cover of the Kebabi menu also checks for false positives on a blank page.
+
+## Retraining the optional script classifier
+
+The build uses the checked-in weights.
+To regenerate them, run `uv run scripts/train-alphabets.py` and rebuild before benchmarking.
+This downloads the script's Python dependencies and open fonts from a pinned Google Fonts revision
+into a local environment and `.scratch/script-fonts/`.
+The script renders synthetic lines from `data/dishes.tsv` with varied size, contrast, blur, and rotation.
+It holds out a separate font and a sixth of the distinct names in each script to choose the weights.
+No user photos or browser test images are used for training.
 
 ## Plans
 

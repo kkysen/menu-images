@@ -9,12 +9,39 @@ import {
   OTHER_ALPHABETS,
 } from "../src/alphabets.ts";
 import { betterReading } from "../src/reread.ts";
+import { HEIGHT, prepareSample, scriptHints, WIDTH } from "../src/scriptHints.ts";
 
 function alphabet(id: string) {
   const found = OTHER_ALPHABETS.find((other) => other.id === id);
   assert.ok(found);
   return found;
 }
+
+test("a small line keeps its proportions and its polarity in a script sample", () => {
+  const pixels = new Uint8ClampedArray(2 * HEIGHT * 4);
+  for (let row = 0; row < HEIGHT; row++) pixels.fill(255, row * 8, row * 8 + 4);
+  const sample = new Float32Array(HEIGHT * WIDTH);
+  prepareSample(pixels, 2, sample);
+  assert.deepEqual([...sample.slice(0, 4)], [1, -1, 1, -1]);
+  assert.equal(sample.at(-1), -1);
+  pixels.fill(110);
+  prepareSample(pixels, 2, sample);
+  assert(sample.every((value) => Math.abs(value) < 1e-6));
+});
+
+test("script votes weight each line equally and ignore ambiguous output", () => {
+  const count = OTHER_ALPHABETS.length + 1;
+  const logits = new Float32Array(3 * count);
+  assert.deepEqual(scriptHints(logits), []);
+  logits[1] = 1000;
+  logits[count + 3] = 12;
+  logits[2 * count + 3] = 12;
+  assert.deepEqual(scriptHints(logits), ["thai", "chinese-japanese"]);
+  logits.fill(0);
+  logits[0] = 1000;
+  assert.deepEqual(scriptHints(logits), []);
+  assert.deepEqual(scriptHints(logits.slice(1)), []);
+});
 
 test("is sure of lines in the Latin alphabet", () => {
   assert.equal(isUnsure({ text: "Crème brûlée", confidence: 0.99 }, 6), false);

@@ -40,7 +40,7 @@ export default defineConfig({
         // The OCR models, runtime, and list of dishes are too big to precache, so cache them the first time they load.
         runtimeCaching: [
           {
-            urlPattern: /\/(models|ort)\//,
+            urlPattern: /\/(models|ort)\/|\/assets\/alphabets-[^/]+\.onnx$/,
             handler: "CacheFirst",
             options: { cacheName: "ocr-assets" },
           },
