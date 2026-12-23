@@ -3,60 +3,375 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#111111" />
+    <meta name="theme-color" content="#fcf9f2" />
+    <meta
+      name="description"
+      content="Photograph or upload a restaurant menu to browse pictures of the dishes. Your photo stays on your device."
+    />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Menu Images</title>
+    <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
-    <main id="viewer">
-      <video id="camera" autoplay muted playsinline></video>
-      <canvas id="frame" hidden></canvas>
-      <div id="overlay"></div>
-    </main>
-    <p id="status" role="status"></p>
-    <div id="info">
-      <div>
-        <div id="update" role="status" hidden>
-          New version available. <button id="reload" type="button">Reload</button>
+    <header id="header" class="wrap">
+      <a class="brand" href="./" aria-label="Menu Images home"
+        ><img width="40" height="40" alt="" src="./logo.svg" />Menu Images</a
+      >
+      <button id="new-scan" class="plain" type="button" hidden>
+        <svg aria-hidden="true" class="icon"><use href="./icons.svg#back"></use></svg> New scan
+      </button>
+      <nav aria-label="Menu tools">
+        <button id="help-button" class="plain" aria-label="How it works" type="button">
+          <svg aria-hidden="true" class="icon"><use href="./icons.svg#help"></use></svg
+          ><span>How it works</span>
+        </button>
+        <button id="saved-button" class="outlined" type="button">
+          <svg aria-hidden="true" class="icon"><use href="./icons.svg#heart"></use></svg>Saved
+          <span id="saved-count" hidden></span>
+        </button>
+      </nav>
+    </header>
+
+    <input id="upload" type="file" accept="image/*" hidden />
+    <main id="home" class="wrap">
+      <section class="intro" aria-labelledby="headline">
+        <div class="intro-text">
+          <h1 id="headline">See the menu<br /><em>in pictures.</em></h1>
+          <p>Take a photo of a menu or upload one to see what each dish looks like.</p>
+          <div class="actions">
+            <button id="open-camera" type="button" class="primary">
+              <svg aria-hidden="true" class="icon"><use href="./icons.svg#camera"></use></svg>Open
+              camera
+            </button>
+            <button type="button" class="outlined" data-upload>
+              <svg aria-hidden="true" class="icon"><use href="./icons.svg#upload"></use></svg>Upload
+              photo
+            </button>
+          </div>
+          <p class="drop-hint">or drag and drop a menu image here</p>
+          <p id="home-error" role="alert" hidden></p>
         </div>
+
+        <div class="still-life" aria-hidden="true">
+          <div class="paper">
+            <div class="paper-heading"><span>Menu</span></div>
+            <div class="paper-items">
+              <span>Edamame <i></i> 5</span>
+              <span>Gyoza <i></i> 8</span>
+              <span class="circled">Shoyu Ramen <i></i> 14</span>
+              <span>Spicy Miso <i></i> 16</span>
+              <span>Chicken Katsu <i></i> 15</span>
+              <span>Yaki Udon <i></i> 12</span>
+              <span>Mochi <i></i> 6</span>
+            </div>
+            <div class="paper-stamp">
+              <svg viewBox="0 0 66 34" fill="none">
+                <path
+                  d="M15 32a18 18 0 1 1 36 0M1 32h64M33 2v8M10 9l6 6M56 9l-6 6M2 20l8 3M64 20l-8 3M23 4l3 6M43 4l-3 6"
+                />
+                <path d="M19 32a14 14 0 0 1 28 0" fill="currentColor" />
+              </svg>
+            </div>
+          </div>
+          <img
+            class="ramen"
+            width="900"
+            height="900"
+            alt=""
+            fetchpriority="high"
+            src="./images/ramen.webp"
+          />
+          <svg viewBox="0 0 600 430" fill="none" class="doodles">
+            <path d="M205 180C153 57 281 12 348 66M316 70q18-9 34-3-3-20-14-30" />
+            <path d="M501 70q6-14 9-28m7 40 21-22m-11 38q13-7 24-8" />
+          </svg>
+        </div>
+      </section>
+
+      <section class="samples" aria-labelledby="samples-heading">
+        <h2 id="samples-heading">Try a sample menu</h2>
+        <div id="sample-list">
+          <button type="button" data-sample="italian" aria-label="Try the Italian menu">
+            <img
+              src="./images/dishes/spaghetti-carbonara.webp"
+              width="480"
+              height="300"
+              alt=""
+            /><span>Italian</span
+            ><svg aria-hidden="true" class="icon"><use href="./icons.svg#arrow"></use></svg>
+          </button>
+          <button type="button" data-sample="japanese" aria-label="Try the Japanese menu">
+            <img src="./images/dishes/sushi.webp" width="480" height="300" alt="" /><span
+              >Japanese</span
+            ><svg aria-hidden="true" class="icon"><use href="./icons.svg#arrow"></use></svg>
+          </button>
+          <button type="button" data-sample="mexican" aria-label="Try the Mexican menu">
+            <img src="./images/dishes/tacos-al-pastor.webp" width="480" height="300" alt="" /><span
+              >Mexican</span
+            ><svg aria-hidden="true" class="icon"><use href="./icons.svg#arrow"></use></svg>
+          </button>
+          <button type="button" data-sample="indian" aria-label="Try the Indian menu">
+            <img src="./images/dishes/butter-chicken.webp" width="480" height="300" alt="" /><span
+              >Indian</span
+            ><svg aria-hidden="true" class="icon"><use href="./icons.svg#arrow"></use></svg>
+          </button>
+        </div>
+      </section>
+      <footer>
+        <svg aria-hidden="true" class="icon"><use href="./icons.svg#lock"></use></svg> Your menu
+        photos stay on your device.
+      </footer>
+    </main>
+
+    <section id="live" aria-label="Camera" hidden>
+      <video id="camera" muted autoplay playsinline></video>
+      <div class="camera-guide" aria-hidden="true"><span></span><span></span></div>
+      <button class="icon-button" id="close-camera" type="button" aria-label="Close camera">
+        <svg aria-hidden="true" class="icon"><use href="./icons.svg#close"></use></svg>
+      </button>
+      <p id="camera-status" role="status">Opening camera…</p>
+      <div class="camera-actions">
+        <button type="button" class="plain" data-upload>
+          <svg aria-hidden="true" class="icon"><use href="./icons.svg#photo"></use></svg>Photo
+        </button>
+        <button id="capture" aria-label="Take photo" type="button" disabled></button>
+      </div>
+    </section>
+
+    <main id="scan" hidden>
+      <div id="switch-view" class="switch" aria-label="Show results as" hidden>
+        <button id="show-dishes" type="button" aria-pressed="true">
+          <svg aria-hidden="true" class="icon"><use href="./icons.svg#grid"></use></svg>Dishes
+        </button>
+        <button id="show-photo" type="button" aria-pressed="false">
+          <svg aria-hidden="true" class="icon"><use href="./icons.svg#photo"></use></svg>Menu photo
+        </button>
+      </div>
+      <section id="document" aria-label="Menu photo">
+        <div id="viewer">
+          <canvas id="frame" aria-label="Photograph of the menu"></canvas>
+          <div id="overlay"></div>
+          <div class="scan-light"></div>
+        </div>
+        <div id="photo-tools">
+          <label class="language" title="Choose the menu's writing system"
+            ><svg aria-hidden="true" class="icon"><use href="./icons.svg#globe"></use></svg
+            ><span id="language-name">Auto</span
+            ><svg aria-hidden="true" class="icon"><use href="./icons.svg#chevron"></use></svg
+            ><select id="alphabet" aria-label="Menu writing system"></select
+          ></label>
+          <button
+            id="rotate"
+            class="icon-button"
+            type="button"
+            title="Rotate clockwise and read again"
+            aria-label="Rotate clockwise and read again"
+          >
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#rotate"></use></svg>
+          </button>
+          <button
+            id="pins"
+            class="icon-button"
+            type="button"
+            aria-label="Show photos on menu"
+            title="Show photos on menu"
+            aria-pressed="true"
+          >
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#eye"></use></svg>
+          </button>
+          <div class="zoom-tools">
+            <button id="zoom-out" class="icon-button" aria-label="Zoom out" type="button">
+              <svg aria-hidden="true" class="icon"><use href="./icons.svg#minus"></use></svg>
+            </button>
+            <button id="zoom-fit" class="plain" aria-label="Fit menu" type="button">100%</button>
+            <button id="zoom-in" class="icon-button" aria-label="Zoom in" type="button">
+              <svg aria-hidden="true" class="icon"><use href="./icons.svg#plus"></use></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+      <section id="reading" aria-labelledby="status">
+        <h2 id="status" role="status">Reading your menu</h2>
+        <progress id="progress" max="1" aria-label="Scan progress"></progress>
+        <p id="read-hint"></p>
+        <div class="actions" id="recovery" hidden>
+          <button type="button" id="retry" class="primary">
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#rotate"></use></svg>Try
+            again
+          </button>
+          <button type="button" data-upload class="outlined">
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#upload"></use></svg>New
+            photo
+          </button>
+        </div>
+      </section>
+      <section id="results" aria-labelledby="results-title" hidden>
+        <div class="results-heading">
+          <h1 id="results-title">Your dishes</h1>
+          <span id="dish-count"></span>
+          <div class="switch" aria-label="Layout">
+            <button
+              id="grid"
+              class="icon-button"
+              aria-label="Grid view"
+              aria-pressed="true"
+              type="button"
+            >
+              <svg aria-hidden="true" class="icon"><use href="./icons.svg#grid"></use></svg>
+            </button>
+            <button
+              id="list"
+              class="icon-button"
+              aria-label="List view"
+              aria-pressed="false"
+              type="button"
+            >
+              <svg aria-hidden="true" class="icon"><use href="./icons.svg#list"></use></svg>
+            </button>
+          </div>
+        </div>
+        <div class="search">
+          <label
+            ><svg aria-hidden="true" class="icon"><use href="./icons.svg#search"></use></svg
+            ><input type="search" id="search" placeholder="Find a dish" aria-label="Find a dish"
+          /></label>
+          <button type="button" class="outlined" id="add" aria-label="Add a dish">
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#plus"></use></svg>Add
+          </button>
+        </div>
+        <div class="dish-scroll">
+          <ul id="dish-list" class="cards"></ul>
+          <p id="nothing-found" role="status" hidden>No matching dishes. Try a different name.</p>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="help" aria-labelledby="help-title">
+      <button type="button" class="icon-button close" aria-label="Close" data-close>
+        <svg aria-hidden="true" class="icon"><use href="./icons.svg#close"></use></svg>
+      </button>
+      <h2 id="help-title">How it works</h2>
+      <ol class="steps">
+        <li>
+          <svg aria-hidden="true" class="icon"><use href="./icons.svg#camera"></use></svg>
+          <div>
+            <strong>Photograph a menu</strong>Keep the page flat, well lit, and in focus. For small
+            print, try one section at a time.
+          </div>
+        </li>
+        <li>
+          <svg aria-hidden="true" class="icon"><use href="./icons.svg#scan"></use></svg>
+          <div>
+            <strong>Browse your dishes</strong>Tap a dish or its name on the photo. Use the globe to
+            choose a different writing system if the text looks wrong.
+          </div>
+        </li>
+        <li>
+          <svg aria-hidden="true" class="icon"><use href="./icons.svg#heart"></use></svg>
+          <div>
+            <strong>Save your favorites</strong>Tap a heart to keep a dish on this device. You can
+            also edit a misread name to look it up again.
+          </div>
+        </li>
+      </ol>
+      <p>
+        Your photo is read on this device. We use dish names to look up photos on Wikipedia and
+        Wikimedia Commons. These are examples of dishes, and the restaurant’s version may look
+        different.
+      </p>
+      <div class="app-info">
+        <details id="version"></details>
         <span id="camera-info"></span>
       </div>
-      <details id="version"></details>
-    </div>
-    <section id="results" hidden>
-      <button
-        id="results-handle"
-        type="button"
-        aria-expanded="true"
-        aria-controls="dish-list"
-      ></button>
-      <ul id="dish-list"></ul>
-    </section>
-    <footer id="controls">
-      <label class="button secondary" id="upload-label">
-        Photo
-        <input id="upload" type="file" accept="image/*" hidden />
-      </label>
-      <button id="capture" type="button" class="capture" aria-label="Scan menu"></button>
-      <button id="retake" type="button" class="button secondary" hidden>Retake</button>
-    </footer>
-    <dialog id="details">
-      <img id="details-image" alt="" />
-      <h2 id="details-title">Dish</h2>
-      <p id="details-summary"></p>
-      <p class="links">
-        <a id="details-google" href="https://www.google.com/" target="_blank" rel="noopener"
-          >Google Images</a
-        >
-        <a id="details-link" href="https://en.wikipedia.org/" target="_blank" rel="noopener"
-          >Source</a
-        >
-      </p>
-      <form method="dialog"><button type="submit" class="button">Close</button></form>
     </dialog>
+
+    <dialog id="saved" aria-labelledby="saved-title">
+      <button type="button" class="icon-button close" aria-label="Close" data-close>
+        <svg aria-hidden="true" class="icon"><use href="./icons.svg#close"></use></svg>
+      </button>
+      <h2 id="saved-title">Saved dishes</h2>
+      <p id="storage-warning" role="status" hidden>
+        Storage is unavailable. Favorites will last until you close this tab.
+      </p>
+      <div id="empty-saved">
+        <svg aria-hidden="true" class="icon"><use href="./icons.svg#heart"></use></svg
+        ><strong>No saved dishes yet</strong>
+        <p>Tap the heart on a dish to keep it here.</p>
+      </div>
+      <ul class="cards" id="saved-list"></ul>
+    </dialog>
+
+    <dialog id="details" aria-labelledby="details-title">
+      <button type="button" class="icon-button close" aria-label="Close" data-close>
+        <svg aria-hidden="true" class="icon"><use href="./icons.svg#close"></use></svg>
+      </button>
+      <div id="detail-media" class="media">
+        <svg aria-hidden="true" class="icon"><use href="./icons.svg#dish"></use></svg
+        ><img id="details-image" alt="" />
+      </div>
+      <section class="detail-body">
+        <div class="detail-heading">
+          <h2 id="details-title">Dish</h2>
+          <button
+            type="button"
+            class="icon-button"
+            id="save-detail"
+            aria-label="Save dish"
+            aria-pressed="false"
+          >
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#heart"></use></svg>
+          </button>
+        </div>
+        <p id="details-match"></p>
+        <p id="details-summary"></p>
+        <p id="credit"></p>
+        <div class="detail-links">
+          <button id="edit" type="button" class="plain">
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#edit"></use></svg>Edit name
+          </button>
+          <a id="details-google" target="_blank" rel="noopener noreferrer"
+            >Google Images
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#external"></use></svg
+          ></a>
+        </div>
+        <div class="browse">
+          <button class="icon-button" id="previous" type="button" aria-label="Previous dish">
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#previous"></use></svg>
+          </button>
+          <span id="position"></span>
+          <button class="icon-button" id="next" type="button" aria-label="Next dish">
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#next"></use></svg>
+          </button>
+        </div>
+      </section>
+    </dialog>
+    <dialog id="editor" aria-labelledby="editor-title">
+      <button type="button" class="icon-button close" aria-label="Close" data-close>
+        <svg aria-hidden="true" class="icon"><use href="./icons.svg#close"></use></svg>
+      </button>
+      <h2 id="editor-title">Edit dish</h2>
+      <form id="edit-form">
+        <label
+          >Dish name<input id="dish-name" type="text" required maxlength="90" autocomplete="off"
+        /></label>
+        <div class="actions">
+          <button id="remove" type="button" class="plain">
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#trash"></use></svg>Remove
+          </button>
+          <button type="submit" class="primary">Look up dish</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="update" role="status" hidden>
+      New version available. <button id="reload" type="button" class="plain">Reload</button>
+    </div>
+    <div id="drop" hidden>
+      <svg aria-hidden="true" class="icon"><use href="./icons.svg#upload"></use></svg>Drop a menu
+      photo here
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

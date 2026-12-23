@@ -1,15 +1,9 @@
 import { dishKey } from "./dishKey";
 import type { Dish } from "./dishes";
-import { correctMisread, type DishInfo, type DishList, findClosest, findListed } from "./dishList";
-import { loadDishList } from "./loadDishList";
-import {
-  type Context,
-  fallback,
-  findCuisine,
-  findInContext,
-  findSectionKind,
-  localName,
-} from "./menuContext";
+import type { DishInfo } from "./dishList";
+import type { Lookup, MatchReply } from "./matchWorker";
+import { type Match, matchMenu } from "./matches";
+import { localPhoto } from "./photoCatalog";
 import { isSafeFood, mostRelevant, relevance, type Result } from "./relevance";
 import { fetchJson } from "./requests";
 
@@ -31,45 +25,56 @@ type CommonsPage = {
   categories?: Category[];
 };
 
-/** Words restaurants add to a dish's name that don't say what the dish is. */
-const FILLER_WORDS = new Set([
-  "house",
-  "special",
-  "signature",
-  "homemade",
-  "home",
-  "made",
-  "famous",
-  "classic",
-  "original",
-  "traditional",
-  "fresh",
-  "our",
-  "the",
-  "chef's",
-  "chefs",
-  "grandma's",
-  "grandmas",
-  "mom's",
-  "moms",
-  "nonna's",
-  "sunday",
-  "daily",
-  "style",
-  "extra",
-  "mega",
-  "hot",
-  "cold",
-  "iced",
-  "bottle",
-  "bottled",
-  "can",
-  "draft",
-  "assorted",
-]);
+let matcher: Worker | undefined;
+let nextRequest = 0;
+const pending = new Map<number, (matches: Match[] | undefined) => void>();
 
-/** Lookups in progress or done since the app opened, so a dish is never looked up twice at once. */
-const cache = new Map<string, Promise<DishInfo | undefined>>();
+/** Starts preparing the catalog while the text reader works. */
+export function prepareMatches() {
+  if (matcher) {
+    return;
+  }
+  try {
+    matcher = new Worker(new URL("./matchWorker.ts", import.meta.url), { type: "module" });
+    matcher.addEventListener("message", ({ data }: MessageEvent<MatchReply>) => {
+      pending.get(data.id)?.(data.matches);
+      pending.delete(data.id);
+    });
+    matcher.addEventListener("error", () => {
+      matcher?.terminate();
+      matcher = undefined;
+      for (const finish of pending.values()) {
+        finish(undefined);
+      }
+      pending.clear();
+    });
+  } catch {
+    // Search is still available when the browser can't start another worker.
+  }
+}
+
+/** One message per menu. Text locations stay associated with the original order. */
+export async function matchDishes(menu: readonly Dish[]): Promise<Match[]> {
+  const local = menu.map(({ name }) => localPhoto(name));
+  if (local.every(Boolean)) {
+    return matchMenu(menu).map((match, i) => ({ ...match, info: local[i] }));
+  }
+  prepareMatches();
+  const worker = matcher;
+  const matches =
+    worker &&
+    (await new Promise<Match[] | undefined>((resolve) => {
+      const id = nextRequest++;
+      pending.set(id, resolve);
+      worker.postMessage({ id, menu } satisfies Lookup);
+    }));
+  return (matches ?? matchMenu(menu)).map((match, i) => {
+    const hit = match.info;
+    const offline = hit && localPhoto(hit.title);
+    const info = local[i] ?? (offline && { ...offline, similar: !!hit?.similar }) ?? hit;
+    return { ...match, info };
+  });
+}
 
 /** A finished lookup, saved on the phone so a dish seen before shows instantly, even offline. */
 type SavedLookup = {
@@ -84,8 +89,8 @@ const FOUND_TTL_MS = 90 * DAY_MS;
 const MISSING_TTL_MS = 7 * DAY_MS;
 
 /** Change this when the search changes, so that what the old one found isn't shown anymore. */
-const STORAGE_PREFIX = "dish5:";
-const OLD_STORAGE_PREFIXES = ["dish:", "dish2:", "dish3:", "dish4:"];
+const STORAGE_PREFIX = "dish6:";
+const OLD_STORAGE_PREFIXES = ["dish:", "dish2:", "dish3:", "dish4:", "dish5:"];
 
 function storageKey(key: string): string {
   return STORAGE_PREFIX + key;
@@ -128,117 +133,65 @@ function saveLookup(key: string, info: DishInfo | undefined) {
   }
 }
 
-/**
- * Finds a picture of `dish`, without needing an API key or a server.
- * It looks in the app's own list first, which has the names of well-known dishes in every language.
- * For the rest, it tries the Wikipedia article with the dish's name, then a search of Wikipedia,
- * then a photo search on Wikimedia Commons, then both searches again with words like "House" or "Grandma's" left out.
- * If there's still nothing, it's whatever the dish is a kind of, or what it's under on the menu.
- * Results are saved on the phone, since the same dishes come up again and again.
- */
-export async function lookUpDish(
-  { name: dish, section }: Dish,
-  menu: readonly Dish[],
+/** A failed or cancelled search never becomes a cached miss. */
+export async function refineMatch(
+  match: Match,
+  signal: AbortSignal,
 ): Promise<DishInfo | undefined> {
-  // Without the list, e.g. offline the first time, there's still the search.
-  const list = await loadDishList().catch(() => undefined);
-  const context: Context = list
-    ? {
-        kind: section ? findSectionKind(list, section) : undefined,
-        cuisine: findCuisine(list, menu),
-      }
-    : {};
-  // The same name can be something else on another menu.
-  const key = [dish, context.kind?.title ?? "", context.cuisine ?? ""].join("|").toLowerCase();
-  let info = cache.get(key);
-  if (!info) {
-    const saved = loadLookup(key);
-    if (saved) {
-      info = Promise.resolve(saved.info);
-    } else {
-      const lookup = findDish(dish, list, context);
-      info = lookup.then(({ info }) => info);
-      // Only finished lookups are saved: one with an error is retried next time.
-      lookup.then(
-        ({ info, finished }) => (finished ? saveLookup(key, info) : cache.delete(key)),
-        () => cache.delete(key),
-      );
-    }
-    cache.set(key, info);
+  const { query, names, kind, cuisine, info } = match;
+  if (info && !info.similar) {
+    return info;
   }
-  return await info;
-}
-
-type Lookup = {
-  info: DishInfo | undefined;
-  /** Whether all searches worked, so that trying again wouldn't find anything better. */
-  finished: boolean;
-};
-
-async function findDish(
-  asRead: string,
-  list: DishList | undefined,
-  context: Context,
-): Promise<Lookup> {
-  const dish = localName(list ? correctMisread(list, asRead) : asRead, context);
-  const names = [...new Set([dish, withoutFillerWords(dish)])].filter(Boolean);
-  for (const name of names) {
-    const listed = list && (findInContext(list, name, context) ?? findListed(list, name));
-    if (listed) {
-      return { info: listed, finished: true };
-    }
+  const key = [query, kind ?? "", cuisine ?? ""].join("|").toLowerCase();
+  const saved = loadLookup(key);
+  if (saved) {
+    return saved.info ?? info;
   }
-  const closest = () => list && fallback(findClosest(list, dish), context);
+  if (!navigator.onLine || signal.aborted) {
+    return info;
+  }
   try {
-    return {
-      info: (await searchOnline(dish, names, context.kind?.title)) ?? closest(),
-      finished: true,
-    };
-  } catch (error) {
-    const similar = closest();
-    if (!similar) {
-      throw error;
+    const result = await searchOnline(signal, query, names, kind);
+    if (!signal.aborted) {
+      saveLookup(key, result);
     }
-    return { info: similar, finished: false };
+    return result ?? info;
+  } catch {
+    return info;
   }
 }
 
 const BREWERY = /\b(brewer(y|ies)|brewing|distiller(y|ies))\b/i;
 
 async function searchOnline(
+  signal: AbortSignal,
   dish: string,
   names: readonly string[],
   kind: string | undefined,
 ): Promise<DishInfo | undefined> {
   const language = wikipediaLanguage(dish);
   if (language) {
-    return await searchInLanguage(language, dish);
+    return await searchInLanguage(signal, language, dish);
   }
   // "Orion" is many things, but "Orion beer" is only one.
   const ofKind = kind && !dishKey(dish).includes(dishKey(kind)) ? `${dish} ${kind}` : undefined;
-  const article = (ofKind && (await findArticle(ofKind))) || (await findArticle(dish));
+  const article =
+    (ofKind && (await findArticle(signal, ofKind))) || (await findArticle(signal, dish));
   // The photo of a brewery is often of a building.
   if (article && !(ofKind && BREWERY.test(article.title))) {
     return article;
   }
-  const photo = ofKind && (await searchCommons(ofKind, dish));
+  const photo = ofKind && (await searchCommons(signal, ofKind, dish));
   if (photo || article) {
     return photo || article;
   }
   for (const name of names) {
-    const info = (await searchWikipedia(name)) ?? (await searchCommons(name));
+    const info = (await searchWikipedia(signal, name)) ?? (await searchCommons(signal, name));
     if (info) {
       return info;
     }
   }
   return undefined;
-}
-
-function withoutFillerWords(dish: string): string {
-  return dish
-    .split(" ")
-    .filter((word) => !FILLER_WORDS.has(word.toLowerCase()))
-    .join(" ");
 }
 
 type QueryResponse<T> = {
@@ -251,7 +204,7 @@ type QueryResponse<T> = {
   };
 };
 
-async function queryApi<T>(host: string, params: Record<string, string>) {
+async function queryApi<T>(signal: AbortSignal, host: string, params: Record<string, string>) {
   const search = new URLSearchParams({
     action: "query",
     format: "json",
@@ -261,7 +214,7 @@ async function queryApi<T>(host: string, params: Record<string, string>) {
     clshow: "!hidden",
     ...params,
   });
-  const json = (await fetchJson(`https://${host}/w/api.php?${search}`)) as QueryResponse<T>;
+  const json = (await fetchJson(`https://${host}/w/api.php?${search}`, signal)) as QueryResponse<T>;
   if (json.error) {
     throw new Error(`${host} failed: ${json.error.code}: ${json.error.info}`);
   }
@@ -270,11 +223,12 @@ async function queryApi<T>(host: string, params: Record<string, string>) {
 
 /** Searches for `query`, with the best results first. */
 async function searchApi<T extends { index: number }>(
+  signal: AbortSignal,
   host: string,
   query: string,
   params: Record<string, string>,
 ): Promise<T[]> {
-  const result = await queryApi<T>(host, {
+  const result = await queryApi<T>(signal, host, {
     generator: "search",
     gsrlimit: "8",
     gsrsearch: query,
@@ -325,20 +279,23 @@ type WaitingDish = {
   resolve: (info: DishInfo | undefined) => void;
   reject: (error: unknown) => void;
 };
-let waitingDishes: WaitingDish[] = [];
+const batches = new WeakMap<AbortSignal, WaitingDish[]>();
 
 /**
  * Finds the Wikipedia article with exactly this name, or that this name redirects to.
  * The dishes of a menu are asked for together, since Wikipedia only allows so many requests.
  */
-function findArticle(dish: string): Promise<DishInfo | undefined> {
+function findArticle(signal: AbortSignal, dish: string): Promise<DishInfo | undefined> {
   return new Promise((resolve, reject) => {
-    if (waitingDishes.length === 0) {
+    let waitingDishes = batches.get(signal);
+    if (!waitingDishes) {
+      waitingDishes = [];
+      batches.set(signal, waitingDishes);
       setTimeout(() => {
-        const dishes = waitingDishes;
-        waitingDishes = [];
+        const dishes = batches.get(signal) ?? [];
+        batches.delete(signal);
         for (let i = 0; i < dishes.length; i += DISHES_PER_REQUEST) {
-          void findArticles(dishes.slice(i, i + DISHES_PER_REQUEST));
+          void findArticles(signal, dishes.slice(i, i + DISHES_PER_REQUEST));
         }
       });
     }
@@ -346,10 +303,10 @@ function findArticle(dish: string): Promise<DishInfo | undefined> {
   });
 }
 
-async function findArticles(dishes: WaitingDish[]) {
+async function findArticles(signal: AbortSignal, dishes: WaitingDish[]) {
   try {
     const titles = dishes.map(({ dish }) => titleSpellings(dish));
-    const result = await queryApi<WikipediaPage>("en.wikipedia.org", {
+    const result = await queryApi<WikipediaPage>(signal, "en.wikipedia.org", {
       titles: [...new Set(titles.flat())].join("|"),
       redirects: "1",
       ...ARTICLE_PARAMS,
@@ -389,14 +346,22 @@ function titleSpellings(dish: string): string[] {
   return [capitalized, sentence].filter(Boolean);
 }
 
-async function searchWikipedia(name: string): Promise<DishInfo | undefined> {
-  const pages = await searchApi<WikipediaPage>("en.wikipedia.org", `${name} food`, ARTICLE_PARAMS);
+async function searchWikipedia(signal: AbortSignal, name: string): Promise<DishInfo | undefined> {
+  const pages = await searchApi<WikipediaPage>(
+    signal,
+    "en.wikipedia.org",
+    `${name} food`,
+    ARTICLE_PARAMS,
+  );
   const page = mostRelevant(
     name,
     pages.filter((page) => page.thumbnail),
     describeArticle,
   );
-  return page && articleInfo(page);
+  const info = page && articleInfo(page);
+  return page && info && relevance(name, describeArticle(page)) < 1
+    ? { ...info, similar: true }
+    : info;
 }
 
 /** The Wikipedia that has the most about dishes in each script. */
@@ -421,8 +386,12 @@ function wikipediaLanguage(name: string): string | undefined {
  * Finds the article about `name` in the Wikipedia in `language`, then the same one in English,
  * where it's known whether it's safe and about food.
  */
-async function searchInLanguage(language: string, name: string): Promise<DishInfo | undefined> {
-  const pages = await searchApi<WikipediaPage>(`${language}.wikipedia.org`, name, {
+async function searchInLanguage(
+  signal: AbortSignal,
+  language: string,
+  name: string,
+): Promise<DishInfo | undefined> {
+  const pages = await searchApi<WikipediaPage>(signal, `${language}.wikipedia.org`, name, {
     prop: "langlinks",
     lllang: "en",
     lllimit: "max",
@@ -433,7 +402,7 @@ async function searchInLanguage(language: string, name: string): Promise<DishInf
     return langlinks?.length && (titleKey.includes(key) || key.includes(titleKey));
   });
   const english = page?.langlinks?.[0]?.title;
-  const info = english ? await findArticle(english) : undefined;
+  const info = english ? await findArticle(signal, english) : undefined;
   return page && info && dishKey(page.title) !== key ? { ...info, similar: true } : info;
 }
 
@@ -442,8 +411,13 @@ function describePhoto({ title, categories }: CommonsPage): Result {
 }
 
 /** Searches for photos of `name`, which have to mention `required`, if that's only a part of it. */
-async function searchCommons(name: string, required = name): Promise<DishInfo | undefined> {
+async function searchCommons(
+  signal: AbortSignal,
+  name: string,
+  required = name,
+): Promise<DishInfo | undefined> {
   const pages = await searchApi<CommonsPage>(
+    signal,
     "commons.wikimedia.org",
     `${name} food filetype:bitmap`,
     {
@@ -466,6 +440,7 @@ async function searchCommons(name: string, required = name): Promise<DishInfo | 
   }
   return {
     title: name,
+    similar: relevance(name, describePhoto(page)) < 1,
     imageUrl: image.thumburl,
     summary: `Photo from Wikimedia Commons: ${page.title.replace(/^File:|\.\w+$/g, "")}`,
     pageUrl: image.descriptionurl,

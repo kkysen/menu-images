@@ -7,13 +7,14 @@ import {
   OTHER_ALPHABETS,
 } from "./alphabets";
 import type { OcrReply, OcrRequest, OcrResponse } from "./ocrWorker";
+import { download, loadReader, type ReaderAssets } from "./readerAssets";
 import type { TextBox, TextLine } from "./textBoxes";
 
 // Absolute, since a relative path would be against the worker's own script in `assets/`.
 const base = new URL(import.meta.env.BASE_URL, document.baseURI).href;
 
 /** Text is found in an image at most this big, and then read at full size. */
-const DETECT_SIZE = 1600;
+const DETECT_SIZE = 1440;
 /** The height of the lines that the model reads. */
 const LINE_HEIGHT = 48;
 const MAX_LINE_WIDTH = 2400;
@@ -27,6 +28,7 @@ class OcrWorker {
   readonly #worker = new Worker(new URL("./ocrWorker.ts", import.meta.url), { type: "module" });
   readonly #pending = new Map<number, Pending>();
   #nextId = 0;
+  #failure: Error | undefined;
 
   constructor() {
     this.#worker.addEventListener("message", (event: MessageEvent<OcrReply>) => {
@@ -40,14 +42,18 @@ class OcrWorker {
       }
     });
     this.#worker.addEventListener("error", (event) => {
+      this.#failure = new Error(event.message || "The text reader could not start");
       for (const { reject } of this.#pending.values()) {
-        reject(new Error(event.message || "The text reader could not start"));
+        reject(this.#failure);
       }
       this.#pending.clear();
     });
   }
 
   send(request: OcrRequest, transfer: Transferable[] = []): Promise<OcrResponse> {
+    if (this.#failure) {
+      return Promise.reject(this.#failure);
+    }
     const id = this.#nextId++;
     return new Promise((resolve, reject) => {
       this.#pending.set(id, { resolve, reject });
@@ -71,24 +77,46 @@ export function loadOcr(): Promise<OcrWorker[]> {
   return workers;
 }
 
-/** Loads the first worker, then the rest in the background, which are added once they're ready. */
+/** Fetch each large asset just once, even on a first visit without an active service worker. */
 async function loadWorkers(): Promise<OcrWorker[]> {
+  const [detector, reader, wasm] = await Promise.all([
+    download(`${base}models/ch_PP-OCRv4_det_infer.onnx`),
+    loadReader(base, LATIN.id),
+    download(`${base}ort/ort-wasm-simd-threaded.wasm`),
+  ]);
+  const assets = { type: "load", base, reader, wasm } as const;
   const first = new OcrWorker();
-  // On its own, so that the rest get the models from the cache.
-  await first.send({ type: "load", base, detect: true });
   const ready = [first];
+  try {
+    await first.send({ ...assets, detector });
+  } catch (error) {
+    first.close();
+    throw error;
+  }
+  // Other workers prepare to read lines while the first one locates them.
   for (let i = 1; i < WORKERS; i++) {
     const worker = new OcrWorker();
-    worker.send({ type: "load", base, detect: false }).then(
+    worker.send(assets).then(
       () => ready.push(worker),
-      (error) => {
-        // Fewer workers are only slower, e.g. if there isn't enough memory for all of them.
-        console.error(error);
-        worker.close();
-      },
+      () => worker.close(),
     );
   }
   return ready;
+}
+
+let otherReader: { id: string; assets: Promise<ReaderAssets> } | undefined;
+
+function extraReader(id: string) {
+  if (otherReader?.id !== id) {
+    const assets = loadReader(base, id).catch((error) => {
+      if (otherReader?.id === id) {
+        otherReader = undefined;
+      }
+      throw error;
+    });
+    otherReader = { id, assets };
+  }
+  return otherReader.assets;
 }
 
 /** How many lines to try each alphabet on. */
@@ -107,34 +135,53 @@ const ALPHABETS_KEY = "alphabets";
  */
 export async function readText(
   canvas: HTMLCanvasElement,
-  onProgress: (status: string) => void,
+  onProgress: (status: string, fraction: number) => void,
+  signal: AbortSignal,
+  reader: string,
 ): Promise<TextLine[]> {
+  onProgress("Preparing the reader", 0.05);
   const workers = await loadOcr();
+  signal.throwIfAborted();
+  onProgress("Finding lines of text", 0.16);
   const boxes = await detect(workers[0], canvas);
-  const lines = await recognizeAll(workers, canvas, boxes, LATIN);
+  // Give slow lines to the first free workers so the rest don't sit idle at the end.
+  boxes.sort((a, b) => b.width / b.height - a.width / a.height);
+  const alphabet = OTHER_ALPHABETS.find(({ id }) => id === reader) ?? LATIN;
+  const lines = await recognizeAll(workers, canvas, boxes, alphabet, signal, (done) => {
+    onProgress(`Reading line ${done} of ${boxes.length}`, 0.32 + 0.52 * (done / boxes.length));
+  });
   const unsure = [...lines.keys()].filter((i) => {
     const [line, box] = [lines[i], boxes[i]];
     return line && box && isUnsure(line, box.width / box.height);
   });
-  if (unsure.length >= Math.max(MIN_UNSURE_LINES, lines.length * MIN_UNSURE_SHARE)) {
+  if (
+    reader === "auto" &&
+    unsure.length >= Math.max(MIN_UNSURE_LINES, lines.length * MIN_UNSURE_SHARE)
+  ) {
     const unsureBoxes = unsure.map((i) => boxes[i]).filter((box) => box !== undefined);
-    const alphabet = await findAlphabet(workers, canvas, unsureBoxes, onProgress);
-    if (alphabet) {
-      onProgress(`Reading ${alphabet.name}…`);
+    const other = await findAlphabet(workers, canvas, unsureBoxes, signal, (message) =>
+      onProgress(message, 0.85),
+    );
+    if (other) {
+      onProgress(`Reading ${other.name}`, 0.88);
       // Also the lines that seemed only a little wrong, now that it's known that some are.
       const again = [...lines.keys()].filter((i) => {
         return unsure.includes(i) || (lines[i]?.confidence ?? 0) < CERTAIN;
       });
       const againBoxes = again.map((i) => boxes[i]).filter((box) => box !== undefined);
-      const readAgain = await recognizeAll(workers, canvas, againBoxes, alphabet);
+      const readAgain = await recognizeAll(workers, canvas, againBoxes, other, signal);
       again.forEach((i, j) => {
         const line = readAgain[j];
         const better = line && line.confidence > (lines[i]?.confidence ?? 0);
-        if (better || (line && isWrittenIn(alphabet, [line]))) {
+        if (better || (line && isWrittenIn(other, [line]))) {
           lines[i] = line;
         }
       });
     }
+  }
+  signal.throwIfAborted();
+  if (alphabet !== LATIN && isWrittenIn(alphabet, lines)) {
+    rememberAlphabet(alphabet);
   }
   return lines.filter((line) => line.text).sort((a, b) => a.box.top - b.box.top);
 }
@@ -144,14 +191,18 @@ async function findAlphabet(
   workers: OcrWorker[],
   canvas: HTMLCanvasElement,
   boxes: readonly TextBox[],
+  signal: AbortSignal,
   onProgress: (status: string) => void,
 ): Promise<Alphabet | undefined> {
   // The longest lines say the most.
   const samples = boxes.toSorted((a, b) => b.width - a.width).slice(0, SAMPLES);
   for (const alphabet of likelyAlphabets()) {
-    onProgress(`Checking for ${alphabet.name}…`);
+    signal.throwIfAborted();
+    onProgress(`Checking for ${alphabet.name}`);
     // In only one worker, since most alphabets aren't the right one.
-    const read = await recognizeAll(workers.slice(0, 1), canvas, samples, alphabet);
+    const read = await recognizeAll(workers.slice(0, 1), canvas, samples, alphabet, signal).catch(
+      () => [],
+    );
     if (isWrittenIn(alphabet, read)) {
       rememberAlphabet(alphabet);
       return alphabet;
@@ -162,7 +213,10 @@ async function findAlphabet(
 
 function savedAlphabets(): string[] {
   try {
-    return JSON.parse(localStorage.getItem(ALPHABETS_KEY) ?? "[]") as string[];
+    const saved: unknown = JSON.parse(localStorage.getItem(ALPHABETS_KEY) ?? "[]");
+    return Array.isArray(saved)
+      ? saved.filter((id: unknown): id is string => typeof id === "string")
+      : [];
   } catch {
     return [];
   }
@@ -197,13 +251,21 @@ async function recognizeAll(
   canvas: HTMLCanvasElement,
   boxes: readonly TextBox[],
   alphabet: Alphabet,
+  signal: AbortSignal,
+  progress?: (done: number) => void,
 ): Promise<TextLine[]> {
-  const load = (worker: OcrWorker) => worker.send({ type: "loadAlphabet", alphabet: alphabet.id });
+  signal.throwIfAborted();
   const [first, ...rest] = workers;
   if (!first || boxes.length === 0) {
     return [];
   }
-  // On its own, so that the rest get the model from the cache.
+  const reader = alphabet === LATIN ? undefined : await extraReader(alphabet.id);
+  signal.throwIfAborted();
+  const load = async (worker: OcrWorker) => {
+    if (reader) {
+      await worker.send({ type: "loadAlphabet", alphabet: alphabet.id, reader });
+    }
+  };
   await load(first);
 
   const lines: TextLine[] = [];
@@ -214,11 +276,15 @@ async function recognizeAll(
     // Each worker takes the next line once it's done with one, since some are much longer.
     const read = async (worker: OcrWorker) => {
       for (let i = next++; i < boxes.length; i = next++) {
+        signal.throwIfAborted();
         const box = boxes[i];
         if (box) {
           lines[i] = await recognize(worker, canvas, box, alphabet);
         }
         left--;
+        if (!signal.aborted) {
+          progress?.(boxes.length - left);
+        }
         if (left === 0) {
           resolve(lines);
         }
@@ -233,7 +299,8 @@ async function recognizeAll(
 }
 
 async function detect(worker: OcrWorker | undefined, canvas: HTMLCanvasElement) {
-  const scale = Math.min(1, DETECT_SIZE / Math.max(canvas.width, canvas.height));
+  const longest = Math.max(canvas.width, canvas.height);
+  const scale = longest <= 1600 ? 1 : DETECT_SIZE / longest;
   const image = await createImageBitmap(canvas, {
     resizeWidth: Math.round(canvas.width * scale),
     resizeHeight: Math.round(canvas.height * scale),

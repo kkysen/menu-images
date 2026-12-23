@@ -27,13 +27,13 @@ export function keepInside(offset: number, scale: number, picture: Range, screen
 /**
  * Lets the picture in `viewer` be zoomed and moved with fingers, a mouse wheel, or a double tap,
  * instead of the browser zooming the whole page. `limit` keeps a view in bounds, and `onChange` shows it.
- * Returns a function to show the whole picture again.
+ * Buttons can also change the scale around the center of the visible photo.
  */
 export function makeZoomable(
   viewer: HTMLElement,
   limit: (view: View) => View,
   onChange: (view: View) => void,
-): () => void {
+) {
   let view = WHOLE;
   const fingers = new Map<number, Point>();
   let start: Point = { x: 0, y: 0 };
@@ -116,7 +116,7 @@ export function makeZoomable(
   viewer.addEventListener(
     "click",
     (event) => {
-      if (moved) {
+      if (moved && event.detail !== 0) {
         event.stopPropagation();
         event.preventDefault();
       }
@@ -135,9 +135,18 @@ export function makeZoomable(
   );
 
   // Safari's own event for zooming the page, which `touch-action` in `style.css` doesn't always stop.
-  document.addEventListener("gesturestart", (event) => event.preventDefault());
+  viewer.addEventListener("gesturestart", (event) => event.preventDefault());
   // The picture is a different size when the phone is turned.
   window.addEventListener("resize", () => show(view));
 
-  return () => show(WHOLE);
+  return {
+    reset() {
+      lastTap = undefined;
+      show(WHOLE);
+    },
+    step(factor: number) {
+      const center = { x: viewer.clientWidth / 2, y: viewer.clientHeight / 2 };
+      show(zoomBy(view, factor, center, center));
+    },
+  };
 }

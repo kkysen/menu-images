@@ -1,20 +1,22 @@
 import type { TextLine } from "./textBoxes";
 
 /** Change this when reading changes, so that pictures are read again. */
-const PREFIX = "text4:";
+const PREFIX = "text5:";
 const ANY_VERSION = /^text\d+:/;
 /** A menu's text is about 10 KB, and all of the app's storage is about 5 MB. */
 const MAX_SAVED = 50;
 
 type SavedText = { lines: TextLine[]; savedAt: number };
 
-/** A key for exactly this picture. */
-export async function pictureKey(canvas: HTMLCanvasElement): Promise<string> {
-  const { width, height } = canvas;
-  const data = canvas.getContext("2d")?.getImageData(0, 0, width, height).data;
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data ?? new Uint8Array()));
+/** Hash the compressed file without reading a full-resolution frame back from the GPU. */
+export async function pictureKey(file: Blob, reader: string): Promise<string | undefined> {
+  // A phone opening a development server over plain HTTP can still read a menu.
+  if (!crypto.subtle) {
+    return undefined;
+  }
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
   const hex = Array.from(hash.slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `${PREFIX}${width}x${height}:${hex}`;
+  return `${PREFIX}${reader}:${hex}`;
 }
 
 /** The text read from this picture before, if it's still saved. */

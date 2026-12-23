@@ -9,10 +9,23 @@ const waiting: (() => void)[] = [];
 /** When requests are allowed again, after one was refused. */
 let allowedAt = 0;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    function abort() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
 
 /** Gets JSON from `url`, in turn, and again later if there were too many requests. */
-export async function fetchJson(url: string): Promise<unknown> {
+export async function fetchJson(url: string, signal: AbortSignal): Promise<unknown> {
+  signal.throwIfAborted();
   if (running >= MAX_REQUESTS) {
     await new Promise<void>((resolve) => waiting.push(resolve));
   } else {
@@ -20,8 +33,14 @@ export async function fetchJson(url: string): Promise<unknown> {
   }
   try {
     for (let attempt = 1; ; attempt++) {
-      await sleep(Math.max(0, allowedAt - Date.now()));
-      const response = await fetch(url);
+      signal.throwIfAborted();
+      const delay = allowedAt - Date.now();
+      if (delay > 0) {
+        await pause(delay, signal);
+      }
+      const response = await fetch(url, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+      });
       if (response.ok) {
         return await response.json();
       }

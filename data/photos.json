@@ -1,0 +1,218 @@
+[
+  {
+    "name": "Pizza Margherita",
+    "id": "pizza-margherita",
+    "summary": "A thin-crust pizza topped with tomato, fresh mozzarella, basil, and a drizzle of olive oil.",
+    "author": "Mario56",
+    "source": "https://commons.wikimedia.org/wiki/File:Margherita_Originale.JPG",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  {
+    "name": "Bruschetta",
+    "id": "bruschetta",
+    "summary": "Toasted bread rubbed with garlic and drizzled with olive oil, often topped with chopped tomatoes and basil.",
+    "author": "David Jackmanson",
+    "source": "https://commons.wikimedia.org/wiki/File:Bruschetta_2025.jpg",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  {
+    "name": "Caprese Salad",
+    "id": "caprese-salad",
+    "summary": "Sliced ripe tomatoes and fresh mozzarella layered with basil and dressed with olive oil.",
+    "author": "Rainer Zenz",
+    "source": "https://commons.wikimedia.org/wiki/File:Caprese-1.jpg",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  {
+    "name": "Spaghetti Carbonara",
+    "id": "spaghetti-carbonara",
+    "summary": "A Roman pasta dish with a silky sauce of eggs, aged cheese, cured pork, and black pepper.",
+    "author": "Javier Somoza",
+    "source": "https://commons.wikimedia.org/wiki/File:Espaguetis_carbonara.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "name": "Lasagna",
+    "id": "lasagna",
+    "summary": "Layers of pasta baked with a rich sauce and cheese, often with slow-cooked ragù and béchamel.",
+    "author": "Breville USA",
+    "source": "https://commons.wikimedia.org/wiki/File:Meaty_Lasagna_8of8_(8736299782).jpg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "name": "Tiramisu",
+    "id": "tiramisu",
+    "summary": "Coffee-soaked ladyfingers layered with light mascarpone cream and finished with a dusting of cocoa.",
+    "author": "Sharon Chen from Austin, United States",
+    "source": "https://commons.wikimedia.org/wiki/File:Classic_Italian_Tiramisu-3_(29989504485).jpg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "name": "Tacos al Pastor",
+    "id": "tacos-al-pastor",
+    "summary": "Small corn tortillas filled with thinly sliced, chile-marinated pork, often topped with pineapple, onion, and cilantro.",
+    "author": "City Foodsters",
+    "source": "https://commons.wikimedia.org/wiki/File:(El_Flaco)_Al_Pastor_Tacos.jpg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "name": "Guacamole",
+    "id": "guacamole",
+    "summary": "Mashed avocado with lime and salt, often mixed with chopped onion, cilantro, and fresh chiles.",
+    "author": "Sarah Stierch from Sonoma, CA, USA",
+    "source": "https://commons.wikimedia.org/wiki/File:Guacamole_amb_%22nachos%22.jpg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "name": "Quesadilla",
+    "id": "quesadilla",
+    "summary": "A tortilla folded around a filling and toasted on a hot griddle, often with melted cheese inside.",
+    "author": "cezzie901",
+    "source": "https://commons.wikimedia.org/wiki/File:01_Quesadillas_con_guacamole.jpg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "name": "Enchiladas",
+    "id": "enchiladas",
+    "summary": "Filled corn tortillas rolled up and covered with a red or green chile sauce.",
+    "author": "Gastronomicslc",
+    "source": "https://commons.wikimedia.org/wiki/File:TrioOfEnchiladas.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "name": "Chilaquiles",
+    "id": "chilaquiles",
+    "summary": "Crisp tortilla pieces tossed in salsa and finished with toppings such as crema, crumbled cheese, or a fried egg.",
+    "author": "T.Tseng",
+    "source": "https://commons.wikimedia.org/wiki/File:Chilaquiles,_crema,_fried_egg,_pickled_jalape%C3%B1o,_radish,_avocado.jpg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "name": "Churros",
+    "id": "churros",
+    "summary": "Ridged strips of fried dough with a crisp exterior and a tender center, often rolled in cinnamon sugar.",
+    "author": "Garry Knight from London, England",
+    "source": "https://commons.wikimedia.org/wiki/File:Churros_en_vasos_en_Londres_-_A_Taste_of_Spain.jpg",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/"
+  },
+  {
+    "name": "Sushi",
+    "id": "sushi",
+    "summary": "Lightly seasoned vinegared rice paired with seafood or vegetables. A mixed platter can include both hand-shaped nigiri and sliced rolls.",
+    "author": "chidorian",
+    "source": "https://commons.wikimedia.org/wiki/File:Sushi_platter.jpg",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/"
+  },
+  {
+    "name": "Gyoza",
+    "id": "gyoza",
+    "summary": "Japanese dumplings with a thin wrapper and a savory filling, often pan-fried until crisp on the bottom.",
+    "author": "Adryan R. Villanueva",
+    "source": "https://commons.wikimedia.org/wiki/File:Japanese_pan_fried_gyoza.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "name": "Miso Soup",
+    "id": "miso-soup",
+    "summary": "A Japanese broth seasoned with fermented soybean paste, often served with soft tofu, seaweed, and scallions.",
+    "author": "Ocdp",
+    "source": "https://commons.wikimedia.org/wiki/File:Miso_Soup_001.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  {
+    "name": "Edamame",
+    "id": "edamame",
+    "summary": "Young soybeans served in their pods, usually boiled or steamed and sprinkled with salt. Eat the beans inside.",
+    "author": "yomi955",
+    "source": "https://commons.wikimedia.org/wiki/File:Edamame_on_a_bamboo_bowl_by_yomi955.jpg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "name": "Tonkotsu Ramen",
+    "id": "tonkotsu-ramen",
+    "summary": "Springy noodles in a rich, cloudy pork-bone broth. Common toppings include sliced pork, scallions, and a soft egg.",
+    "author": "Guilhem Vellut",
+    "source": "https://commons.wikimedia.org/wiki/File:Tonkotsu_Ramen_Special,_Hakata_Choten,_Paris_001.jpg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "name": "Mochi",
+    "id": "mochi",
+    "summary": "Soft, chewy Japanese rice cakes. Sweet versions are often filled with red bean paste.",
+    "author": "A.Savin, Wikipedia",
+    "source": "https://commons.wikimedia.org/wiki/File:Mochi_with_Red_bean_paste_filling.jpg",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/"
+  },
+  {
+    "name": "Butter Chicken",
+    "id": "butter-chicken",
+    "summary": "Tandoori-style chicken in a smooth, spiced tomato sauce finished with butter and cream.",
+    "author": "stu_spivack",
+    "source": "https://commons.wikimedia.org/wiki/File:Chicken_makhani.jpg",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/"
+  },
+  {
+    "name": "Samosa",
+    "id": "samosa",
+    "summary": "A crisp pastry with a savory filling, often spiced potatoes and peas, served with chutney.",
+    "author": "Dharmadhyaksha",
+    "source": "https://commons.wikimedia.org/wiki/File:Green_peas_samosa.JPG",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "name": "Palak Paneer",
+    "id": "palak-paneer",
+    "summary": "Cubes of mild paneer cheese in a velvety spinach sauce seasoned with garlic and warming spices.",
+    "author": "Radhikamprabhu82",
+    "source": "https://commons.wikimedia.org/wiki/File:Cottage_cheese_in_spinach_gravy(palak_paneer).jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "name": "Chicken Biryani",
+    "id": "chicken-biryani",
+    "summary": "Fragrant, spiced rice cooked with marinated chicken, often layered with browned onions and fresh herbs.",
+    "author": "Garrett Ziegler",
+    "source": "https://commons.wikimedia.org/wiki/File:Hyderabadi_Chicken_Biryani.jpg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "name": "Garlic Naan",
+    "id": "garlic-naan",
+    "summary": "A soft, blistered flatbread brushed with garlic and butter or ghee.",
+    "author": "Soumyasmita Mallick",
+    "source": "https://commons.wikimedia.org/wiki/File:Garlic_naan.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "name": "Gulab Jamun",
+    "id": "gulab-jamun",
+    "summary": "Small, tender milk-based dumplings, fried until golden and soaked in fragrant sugar syrup.",
+    "author": "Cabeza2000",
+    "source": "https://commons.wikimedia.org/wiki/File:Gulab_jamun_(Gibraltar,_November_2020).jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  }
+]

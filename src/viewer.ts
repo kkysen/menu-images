@@ -1,0 +1,151 @@
+import type { Dish } from "./dishes";
+import { element, pressed } from "./dom";
+import { type Box, placeMarkers } from "./markers";
+import { keepInside, makeZoomable, type View } from "./zoom";
+
+export const frame = element<HTMLCanvasElement>("frame");
+const viewer = element("viewer");
+const overlay = element("overlay");
+const pins = element<HTMLButtonElement>("pins");
+const fit = element("zoom-fit");
+const zoomIn = element<HTMLButtonElement>("zoom-in");
+const zoomOut = element<HTMLButtonElement>("zoom-out");
+type Pin = { marker: HTMLButtonElement; words: HTMLButtonElement; photo: HTMLImageElement };
+const placed = new Map<Dish, Pin>();
+let textBoxes: readonly Box[] = [];
+let view: View = { scale: 1, x: 0, y: 0 };
+let painting = false;
+
+function frameArea() {
+  const width = viewer.clientWidth;
+  const height = viewer.clientHeight;
+  const scale = Math.min(width / frame.width, height / frame.height);
+  const left = (width - frame.width * scale) / 2;
+  const top = (height - frame.height * scale) / 2;
+  return { width, height, scale, left, top, right: width - left, bottom: height - top };
+}
+
+const zoom = makeZoomable(
+  viewer,
+  ({ scale, x, y }) => {
+    const { left, right, top, bottom, width, height } = frameArea();
+    return {
+      scale,
+      x: keepInside(x, scale, { start: left, end: right }, { start: 0, end: width }),
+      y: keepInside(y, scale, { start: top, end: bottom }, { start: 0, end: height }),
+    };
+  },
+  (next) => {
+    view = next;
+    scheduleLayout();
+  },
+);
+
+function scheduleLayout() {
+  if (painting) {
+    return;
+  }
+  painting = true;
+  requestAnimationFrame(() => {
+    painting = false;
+    const area = frameArea();
+    if (!area.width || !area.height) {
+      return;
+    }
+    frame.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+    fit.textContent = `${Math.round(view.scale * 100)}%`;
+    zoomOut.disabled = view.scale === 1;
+    zoomIn.disabled = view.scale >= 8;
+    if (!placed.size || overlay.hidden) {
+      return;
+    }
+    const scale = area.scale * view.scale;
+    const onScreen = (box: Box) => ({
+      left: view.x + area.left * view.scale + box.left * scale,
+      top: view.y + area.top * view.scale + box.top * scale,
+      width: box.width * scale,
+      height: box.height * scale,
+    });
+    const boxes = [...placed.keys()].map(({ line }) => onScreen(line.box));
+    const spots = placeMarkers(boxes, textBoxes.map(onScreen), area.width);
+    [...placed.values()].forEach(({ marker, words }, i) => {
+      const box = boxes[i];
+      const spot = spots[i];
+      if (!box || !spot) {
+        return;
+      }
+      position(words, box.left, box.top, box.width, box.height);
+      position(marker, spot.left, spot.top, spot.size, spot.size);
+    });
+  });
+}
+
+function position(node: HTMLElement, x: number, y: number, width: number, height: number) {
+  node.style.transform = `translate(${x}px, ${y}px)`;
+  node.style.width = `${width}px`;
+  node.style.height = `${height}px`;
+}
+
+export function resetViewer(boxes: readonly Box[] = []) {
+  overlay.replaceChildren();
+  placed.clear();
+  textBoxes = boxes;
+  overlay.hidden = false;
+  pins.disabled = boxes.length === 0;
+  pressed(pins, true);
+  zoom.reset();
+}
+
+export function addPin(dish: Dish, open: () => void) {
+  if (!dish.line.box.width) {
+    return;
+  }
+  const marker = document.createElement("button");
+  const words = document.createElement("button");
+  const photo = document.createElement("img");
+  photo.alt = "";
+  photo.hidden = true;
+  marker.className = "marker";
+  words.className = "words";
+  // The same controls are keyboard accessible in the gallery.
+  for (const button of [marker, words]) {
+    button.type = "button";
+    button.tabIndex = -1;
+    button.setAttribute("aria-label", dish.name);
+    button.addEventListener("click", open);
+  }
+  marker.append(photo);
+  marker.hidden = true;
+  overlay.append(words, marker);
+  placed.set(dish, { marker, words, photo });
+  scheduleLayout();
+}
+
+export function removePin(dish: Dish) {
+  const pin = placed.get(dish);
+  pin?.words.remove();
+  pin?.marker.remove();
+  placed.delete(dish);
+  scheduleLayout();
+}
+
+export function setPinPhoto(dish: Dish, url: string | undefined) {
+  const pin = placed.get(dish);
+  if (pin) {
+    pin.marker.hidden = !url;
+    pin.photo.hidden = !url;
+    if (url) {
+      pin.photo.src = url;
+    }
+  }
+}
+
+new ResizeObserver(scheduleLayout).observe(viewer);
+fit.addEventListener("click", zoom.reset);
+zoomIn.addEventListener("click", () => zoom.step(1.5));
+zoomOut.addEventListener("click", () => zoom.step(1 / 1.5));
+pins.addEventListener("click", () => {
+  overlay.hidden = !overlay.hidden;
+  pressed(pins, !overlay.hidden);
+  scheduleLayout();
+});

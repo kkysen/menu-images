@@ -1,10 +1,11 @@
 import { env, InferenceSession, Tensor } from "onnxruntime-web";
 import { LATIN } from "./alphabets";
+import type { ReaderAssets } from "./readerAssets";
 import { findTextBoxes, joinSplitLines, type TextBox } from "./textBoxes";
 
 export type OcrRequest =
-  | { type: "load"; base: string; detect: boolean }
-  | { type: "loadAlphabet"; alphabet: string }
+  | { type: "load"; base: string; wasm: Blob; reader: ReaderAssets; detector?: Blob }
+  | { type: "loadAlphabet"; alphabet: string; reader?: ReaderAssets }
   | { type: "detect"; image: ImageBitmap }
   | { type: "recognize"; line: ImageBitmap; alphabet: string };
 export type OcrResponse =
@@ -21,22 +22,22 @@ const DETECT_MULTIPLE = 32;
 
 let detector: InferenceSession | undefined;
 type Recognizer = { session: InferenceSession; characters: string[] };
-let modelsUrl = "";
 /** The model for the Latin alphabet, then the last other one used, since each takes about 60 MB. */
 const recognizers = new Map<string, Recognizer>();
 
-async function load(base: string, detect: boolean) {
-  env.wasm.wasmPaths = `${base}ort/`;
+async function load(request: Extract<OcrRequest, { type: "load" }>) {
+  env.wasm.wasmPaths = `${request.base}ort/`;
+  env.wasm.wasmBinary = await request.wasm.arrayBuffer();
   // Each worker is a thread of its own. More threads in one need headers that GitHub Pages can't send.
   env.wasm.numThreads = 1;
-  modelsUrl = `${base}models/`;
-  if (detect) {
-    detector = await InferenceSession.create(`${modelsUrl}ch_PP-OCRv4_det_infer.onnx`, OPTIONS);
+  if (request.detector) {
+    detector = await InferenceSession.create(await request.detector.arrayBuffer(), OPTIONS);
   }
-  await loadAlphabet(LATIN.id);
+  await loadAlphabet(LATIN.id, request.reader);
+  delete env.wasm.wasmBinary;
 }
 
-async function loadAlphabet(id: string) {
+async function loadAlphabet(id: string, reader: ReaderAssets | undefined) {
   if (recognizers.has(id)) {
     return;
   }
@@ -46,17 +47,12 @@ async function loadAlphabet(id: string) {
       await session.release();
     }
   }
-  const response = await fetch(`${modelsUrl}${id}_PP-OCRv5_characters.json`);
-  if (!response.ok) {
-    throw new Error(`The letters failed to download: ${response.status}`);
+  if (!reader) {
+    throw new Error("Missing alphabet model");
   }
-  const dictionary = (await response.json()) as string[];
-  const session = await InferenceSession.create(
-    `${modelsUrl}${id}_PP-OCRv5_mobile_rec.onnx`,
-    OPTIONS,
-  );
+  const session = await InferenceSession.create(await reader.model.arrayBuffer(), OPTIONS);
   // The model's first output is for no character, and its last is for a space.
-  recognizers.set(id, { session, characters: ["", ...dictionary, " "] });
+  recognizers.set(id, { session, characters: ["", ...reader.alphabet, " "] });
 }
 
 function pixelsOf(image: ImageBitmap, width: number, height: number): Uint8ClampedArray {
@@ -162,10 +158,10 @@ async function recognize(line: ImageBitmap, alphabet: string) {
 async function respond(request: OcrRequest): Promise<OcrResponse> {
   switch (request.type) {
     case "load":
-      await load(request.base, request.detect);
+      await load(request);
       return { type: "loaded" };
     case "loadAlphabet":
-      await loadAlphabet(request.alphabet);
+      await loadAlphabet(request.alphabet, request.reader);
       return { type: "loaded" };
     case "detect":
       return { type: "detected", boxes: await detect(request.image) };

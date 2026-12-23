@@ -1,397 +1,376 @@
-import "./style.css";
+import { LATIN, OTHER_ALPHABETS } from "./alphabets";
 import { onBackButton } from "./backButton";
-import { describeCamera, openCamera, takePicture } from "./camera";
-import { dishKey } from "./dishKey";
-import { type Dish, findDishes } from "./dishes";
+import { describeCamera, openCamera, stopStream, takePicture } from "./camera";
+import { findDishes } from "./dishes";
+import { element, setupDialogs } from "./dom";
 import { reduceFlicker } from "./flicker";
-import type { DishInfo } from "./dishList";
-import { deleteOldLookups, lookUpDish } from "./images";
-import { type Box, placeMarkers } from "./markers";
+import { clearGallery, setupGallery, showDishes } from "./gallery";
+import { deleteOldLookups, prepareMatches } from "./images";
 import { loadOcr, readText } from "./ocr";
+import { drawSample } from "./samples";
 import { loadText, pictureKey, saveText } from "./savedTexts";
-import { makeDraggable } from "./sheet";
+import type { TextLine } from "./textBoxes";
 import { offerUpdates } from "./update";
 import { showVersion } from "./version";
-import { keepInside, makeZoomable, type View } from "./zoom";
+import { frame, resetViewer } from "./viewer";
 
-/**
- * Pictures are scaled down to this many pixels on their longest side, to save memory.
- * It's the size of 4K video, so that a frame of it is used at its full size.
- */
+/** Keep enough pixels to read 4K video and bound memory on large phone photos. */
 const MAX_FRAME_SIZE = 3840;
+const home = element("home");
+const homeError = element("home-error");
+const live = element("live");
+const camera = element<HTMLVideoElement>("camera");
+const capture = element<HTMLButtonElement>("capture");
+const cameraStatus = element("camera-status");
+const cameraInfo = element("camera-info");
+const upload = element<HTMLInputElement>("upload");
+const scan = element("scan");
+const reading = element("reading");
+const status = element("status");
+const hint = element("read-hint");
+const progress = element<HTMLProgressElement>("progress");
+const recovery = element("recovery");
+const alphabet = element<HTMLSelectElement>("alphabet");
+const rotate = element<HTMLButtonElement>("rotate");
+const newScan = element<HTMLButtonElement>("new-scan");
+const drop = element("drop");
 
-function element<T extends HTMLElement>(id: string): T {
-  return document.getElementById(id) as T;
+let stream: MediaStream | undefined;
+let currentFile: File | undefined;
+let rotation = 0;
+let task = new AbortController();
+let ignoreBack: (() => void) | undefined;
+
+function closeCamera() {
+  if (stream) {
+    stopStream(stream);
+    stream = undefined;
+  }
+  camera.srcObject = null;
+  live.hidden = true;
 }
 
-const viewer = element<HTMLElement>("viewer");
-const camera = element<HTMLVideoElement>("camera");
-const frame = element<HTMLCanvasElement>("frame");
-const overlay = element<HTMLDivElement>("overlay");
-const status = element<HTMLParagraphElement>("status");
-const results = element<HTMLElement>("results");
-const resultsHandle = element<HTMLButtonElement>("results-handle");
-const raiseResults = makeDraggable(results, resultsHandle);
-const dishList = element<HTMLUListElement>("dish-list");
-const capture = element<HTMLButtonElement>("capture");
-const retake = element<HTMLButtonElement>("retake");
-const upload = element<HTMLInputElement>("upload");
-const details = element<HTMLDialogElement>("details");
-const cameraInfo = element<HTMLSpanElement>("camera-info");
+function reset() {
+  task.abort();
+  task = new AbortController();
+  closeCamera();
+  ignoreBack?.();
+  ignoreBack = undefined;
+  clearGallery();
+  resetViewer();
+  homeError.hidden = true;
+  return task.signal;
+}
 
-let scanId = 0;
-let stream: MediaStream | undefined;
-let ignoreBackButton: (() => void) | undefined;
-let view: View = { scale: 1, x: 0, y: 0 };
-/** What's over the frame for each dish. */
-const placed = new Map<Dish, { marker: HTMLElement; words: HTMLElement }>();
-/** All of the text in the frame, which markers shouldn't cover. */
-let textBoxes: Box[] = [];
-const showWhole = makeZoomable(
-  viewer,
-  limitView,
-  // The live camera isn't zoomed.
-  (next) => showView(frame.hidden ? { scale: 1, x: 0, y: 0 } : next),
-);
+function showHome(error?: string) {
+  reset();
+  currentFile = undefined;
+  frame.width = frame.height = 1;
+  document.body.classList.remove("scanning", "filming");
+  scan.hidden = newScan.hidden = true;
+  home.hidden = false;
+  if (error) {
+    homeError.textContent = error;
+    homeError.hidden = false;
+  }
+  element("open-camera").focus({ preventScroll: true });
+}
 
-function setStatus(text: string) {
-  status.textContent = text;
-  status.hidden = !text;
+function cameraError(error: unknown) {
+  if (!navigator.mediaDevices || !window.isSecureContext) {
+    return "The camera needs a secure connection. You can still upload a menu photo.";
+  }
+  if (error instanceof DOMException && error.name === "NotAllowedError") {
+    return "Camera access is off. Allow it in your browser settings or upload a menu photo.";
+  }
+  return "We couldn’t open the camera. Try again or upload a menu photo.";
 }
 
 async function startCamera() {
+  const signal = reset();
+  document.body.classList.add("filming");
+  home.hidden = true;
+  live.hidden = false;
+  cameraStatus.textContent = "Opening camera…";
+  capture.disabled = true;
+  ignoreBack = onBackButton(() => showHome());
+  element("close-camera").focus();
   try {
-    stream = await openCamera();
+    const opened = await openCamera();
+    if (signal.aborted) {
+      stopStream(opened);
+      return;
+    }
+    stream = opened;
     camera.srcObject = stream;
     const description = describeCamera(stream);
     cameraInfo.textContent = description;
-    setStatus("");
     const [track] = stream.getVideoTracks();
     if (track) {
+      track.addEventListener(
+        "ended",
+        () => {
+          if (!signal.aborted) showHome("The camera disconnected. Try again or upload a photo.");
+        },
+        { signal },
+      );
       void reduceFlicker(track, camera, (exposure) => {
-        cameraInfo.textContent = exposure
-          ? `${description} · ${exposure} for a screen`
-          : description;
-      });
-    }
-  } catch (error) {
-    console.error(error);
-    // With the error, since it's the only way to tell why from a phone.
-    const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-    setStatus(`Camera unavailable (${reason}). Use "Photo" to pick a picture of a menu instead.`);
-    capture.disabled = true;
-  }
-}
-
-function showLive() {
-  ignoreBackButton?.();
-  ignoreBackButton = undefined;
-  scanId++;
-  frame.hidden = true;
-  camera.hidden = false;
-  clearOverlay();
-  dishList.replaceChildren();
-  results.hidden = true;
-  retake.hidden = true;
-  capture.hidden = false;
-  setStatus("");
-}
-
-function clearOverlay() {
-  placed.clear();
-  textBoxes = [];
-  overlay.replaceChildren();
-  showWhole();
-}
-
-/** Draws `source` onto the frame canvas, scaled down to at most `MAX_FRAME_SIZE`, and freezes the view on it. */
-function freeze(source: CanvasImageSource, width: number, height: number) {
-  const scale = Math.min(1, MAX_FRAME_SIZE / Math.max(width, height));
-  frame.width = Math.round(width * scale);
-  frame.height = Math.round(height * scale);
-  frame.getContext("2d")?.drawImage(source, 0, 0, frame.width, frame.height);
-  frame.hidden = false;
-  camera.hidden = true;
-  capture.hidden = true;
-  retake.hidden = false;
-  // Go back to the camera, rather than closing the app.
-  ignoreBackButton ??= onBackButton(showLive);
-}
-
-/** Waits until the page has been drawn with the changes made so far. */
-async function nextPaint() {
-  await new Promise((resolve) => requestAnimationFrame(resolve));
-  await new Promise((resolve) => setTimeout(resolve));
-}
-
-async function scan() {
-  const id = ++scanId;
-  clearOverlay();
-  dishList.replaceChildren();
-  setStatus("Reading menu…");
-  let dishes: Dish[];
-  let boxes: Box[];
-  // Getting the picture's pixels blocks the page for a moment, so show it first.
-  await nextPaint();
-  const start = performance.now();
-  try {
-    const key = await pictureKey(frame);
-    let lines = loadText(key);
-    if (!lines) {
-      lines = await readText(frame, (progress) => {
-        if (id === scanId) {
-          setStatus(progress);
+        if (!signal.aborted) {
+          cameraInfo.textContent = exposure
+            ? `${description} · ${exposure} for a screen`
+            : description;
         }
       });
-      saveText(key, lines);
     }
-    dishes = findDishes(lines);
-    boxes = lines.map(({ box }) => box);
+    // Warm the models while the camera is being aimed.
+    prepareMatches();
+    void loadOcr().catch(() => undefined);
+    await camera.play();
+    if (!signal.aborted) {
+      capture.disabled = false;
+      cameraStatus.textContent = "Fit the menu in the frame";
+    }
   } catch (error) {
-    console.error(error);
-    setStatus("Could not read the menu. Try again.");
-    return;
-  }
-  if (id !== scanId) {
-    return;
-  }
-  textBoxes = boxes;
-  // Shown while we find the best image size for reading small text quickly on real phones.
-  const timing = `Read ${frame.width}×${frame.height} in ${((performance.now() - start) / 1000).toFixed(1)} s.`;
-  if (dishes.length === 0) {
-    setStatus(`No dishes found. Try getting closer or holding the phone steadier. ${timing}`);
-    return;
-  }
-  setStatus(`Found ${dishes.length} dishes. ${timing}`);
-  resultsHandle.textContent = `${dishes.length} dishes`;
-  raiseResults();
-  results.hidden = false;
-  for (const dish of dishes) {
-    showDish(dish, dishes, id);
-  }
-  placeDishes();
-}
-
-/** Adds a marker over `dish` in the frame and a row for it in the list, then fills in its picture. */
-function showDish(dish: Dish, menu: readonly Dish[], id: number) {
-  const marker = document.createElement("button");
-  marker.className = "marker loading";
-  marker.setAttribute("aria-label", dish.name);
-  // The words on the menu do the same as the dish in the list, which is what a keyboard or screen reader uses.
-  const words = document.createElement("button");
-  words.className = "words";
-  words.tabIndex = -1;
-  words.setAttribute("aria-hidden", "true");
-  placed.set(dish, { marker, words });
-  overlay.append(words, marker);
-
-  const row = document.createElement("li");
-  const rowButton = document.createElement("button");
-  const thumbnail = document.createElement("img");
-  thumbnail.alt = "";
-  const name = document.createElement("span");
-  name.textContent = dish.name;
-  const match = document.createElement("small");
-  name.append(match);
-  rowButton.append(thumbnail, name);
-  words.addEventListener("click", () => rowButton.click());
-  row.append(rowButton);
-  row.className = "loading";
-  dishList.append(row);
-
-  lookUpDish(dish, menu).then(
-    (info) => {
-      if (id !== scanId) {
-        return;
-      }
-      marker.classList.remove("loading");
-      row.classList.remove("loading");
-      if (!info) {
-        marker.remove();
-        row.classList.add("missing");
-        rowButton.addEventListener("click", () => showDetails(dish, undefined));
-        return;
-      }
-      const markerImage = document.createElement("img");
-      markerImage.alt = "";
-      marker.append(markerImage);
-      loadPhoto(thumbnail, info.imageUrl, () => {
-        marker.remove();
-        row.classList.add("missing");
-      });
-      // Once it's loaded for the list, so that each photo is only asked for once.
-      thumbnail.addEventListener("load", () => {
-        markerImage.src = info.imageUrl;
-      });
-      match.textContent = matchText(dish, info);
-      const open = () => showDetails(dish, info);
-      marker.addEventListener("click", open);
-      rowButton.addEventListener("click", open);
-    },
-    (error) => {
-      console.error(error);
-      marker.remove();
-      row.classList.replace("loading", "missing");
-      rowButton.addEventListener("click", () => showDetails(dish, undefined));
-    },
-  );
-}
-
-/** How long to wait before each time a photo that didn't load is tried again. */
-const PHOTO_RETRY_MS = [2000, 6000, 15000];
-
-/** Shows the photo at `url`, trying again if it doesn't load: Wikimedia refuses some when there are many at once. */
-function loadPhoto(image: HTMLImageElement, url: string, onFailed: () => void) {
-  let attempt = 0;
-  image.addEventListener("error", () => {
-    const wait = PHOTO_RETRY_MS[attempt++];
-    if (wait === undefined) {
-      onFailed();
-      return;
+    if (!signal.aborted) {
+      showHome(cameraError(error));
     }
-    setTimeout(() => {
-      // Not for a menu that's no longer shown.
-      if (image.isConnected) {
-        image.src = "";
-        image.src = url;
-      }
-    }, wait);
-  });
-  image.src = url;
-}
-
-/** Where the frame is in `viewer` when it isn't zoomed, and how many screen pixels each of its own is. */
-function frameArea() {
-  const [width, height] = [viewer.clientWidth, viewer.clientHeight];
-  const scale = Math.min(width / frame.width, height / frame.height);
-  const left = (width - frame.width * scale) / 2;
-  const top = (height - frame.height * scale) / 2;
-  return { scale, left, top, right: width - left, bottom: height - top };
-}
-
-/** Keeps the frame on screen, and lets all of it be moved out from under the list. */
-function limitView({ scale, x, y }: View): View {
-  const { left, top, right, bottom } = frameArea();
-  const shown = results.hidden ? viewer.clientHeight : results.offsetTop;
-  return {
-    scale,
-    x: keepInside(x, scale, { start: left, end: right }, { start: 0, end: viewer.clientWidth }),
-    y: keepInside(y, scale, { start: top, end: bottom }, { start: 0, end: shown }),
-  };
-}
-
-function showView(next: View) {
-  view = next;
-  // It would cover part of what was zoomed in on.
-  status.classList.toggle("covering", view.scale > 1);
-  frame.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
-  placeDishes();
-}
-
-/** Where a part of the frame is on screen. */
-function onScreen({ left, top, width, height }: Box): Box {
-  const area = frameArea();
-  const scale = area.scale * view.scale;
-  return {
-    left: view.x + area.left * view.scale + left * scale,
-    top: view.y + area.top * view.scale + top * scale,
-    width: width * scale,
-    height: height * scale,
-  };
-}
-
-/** Places each dish's words over its line, and its marker next to that. */
-function placeDishes() {
-  const dishes = [...placed.keys()].map(({ line }) => onScreen(line.box));
-  const spots = placeMarkers(dishes, textBoxes.map(onScreen), viewer.clientWidth);
-  [...placed.values()].forEach(({ marker, words }, i) => {
-    const [box, spot] = [dishes[i], spots[i]];
-    if (!box || !spot) {
-      return;
-    }
-    words.style.left = `${box.left}px`;
-    words.style.top = `${box.top}px`;
-    words.style.width = `${box.width}px`;
-    words.style.height = `${box.height}px`;
-    marker.style.left = `${spot.left}px`;
-    marker.style.top = `${spot.top}px`;
-    marker.style.width = `${spot.size}px`;
-    marker.style.height = `${spot.size}px`;
-  });
-}
-
-/** What the photo is of, if that isn't just the name on the menu. */
-function matchText({ name }: Dish, { title, similar }: DishInfo): string {
-  if (similar) {
-    return `similar: ${title}`;
   }
-  return dishKey(title) === dishKey(name) ? "" : title;
 }
 
-/** Shows a dish's photo and description, or just its name when no photo was found. */
-function showDetails(dish: Dish, info: DishInfo | undefined) {
-  const image = element<HTMLImageElement>("details-image");
-  const link = element<HTMLAnchorElement>("details-link");
-  image.hidden = !info;
-  link.hidden = !info;
-  if (info) {
-    image.src = info.imageUrl;
-    link.href = info.pageUrl;
+function drawFrame(source: CanvasImageSource, width: number, height: number) {
+  const scale = Math.min(1, MAX_FRAME_SIZE / Math.max(width, height));
+  frame.width = Math.max(1, Math.round(width * scale));
+  frame.height = Math.max(1, Math.round(height * scale));
+  const context = frame.getContext("2d");
+  if (!context) {
+    throw new Error("Could not open the photo");
   }
-  const match = info && matchText(dish, info);
-  element<HTMLHeadingElement>("details-title").textContent = match
-    ? `${dish.name} (${match})`
-    : dish.name;
-  element<HTMLParagraphElement>("details-summary").textContent = info?.summary ?? "No photo found.";
-  // A search the viewer opens themselves, which needs no API, unlike showing Google's results here.
-  element<HTMLAnchorElement>("details-google").href =
-    `https://www.google.com/search?${new URLSearchParams({ q: dish.name, udm: "2" })}`;
-  details.showModal();
+  context.fillStyle = "white";
+  context.fillRect(0, 0, frame.width, frame.height);
+  context.drawImage(source, 0, 0, frame.width, frame.height);
 }
 
-capture.addEventListener("click", async () => {
-  // Until the first frame, there's nothing to draw.
-  if (!stream || camera.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+async function takePhoto() {
+  if (!stream || !camera.videoWidth || capture.disabled) {
     return;
   }
+  const signal = task.signal;
   capture.disabled = true;
+  cameraStatus.textContent = "Taking photo…";
   try {
     const { source, width, height } = await takePicture(stream, camera, MAX_FRAME_SIZE);
-    freeze(source, width, height);
-    if (source instanceof ImageBitmap) {
-      source.close();
+    try {
+      if (signal.aborted) {
+        return;
+      }
+      drawFrame(source, width, height);
+    } finally {
+      if (source instanceof ImageBitmap) {
+        source.close();
+      }
     }
-  } finally {
-    capture.disabled = false;
+    currentFile = undefined;
+    rotation = 0;
+    void readMenu();
+  } catch {
+    if (!signal.aborted) {
+      capture.disabled = false;
+      cameraStatus.textContent = "Couldn’t take the photo. Try again.";
+    }
   }
-  void scan();
-});
+}
 
-retake.addEventListener("click", showLive);
+function startReading() {
+  const signal = reset();
+  document.body.classList.remove("filming");
+  document.body.classList.add("scanning");
+  home.hidden = true;
+  scan.hidden = newScan.hidden = reading.hidden = progress.hidden = false;
+  scan.classList.add("reading");
+  recovery.hidden = true;
+  status.textContent = "Opening your menu";
+  hint.textContent = "";
+  progress.value = 0;
+  ignoreBack = onBackButton(() => showHome());
+  newScan.focus({ preventScroll: true });
+  return signal;
+}
 
-upload.addEventListener("change", async () => {
-  const file = upload.files?.[0];
-  upload.value = "";
-  if (!file) {
+async function readMenu(sample?: string) {
+  const signal = startReading();
+  alphabet.disabled = rotate.disabled = !!sample;
+  hint.textContent = sample
+    ? ""
+    : "The first scan downloads the text reader. Your photo stays on this device.";
+  try {
+    let lines: TextLine[];
+    if (sample) {
+      lines = await drawSample(frame, sample);
+    } else {
+      prepareMatches();
+      const key = currentFile && (await pictureKey(currentFile, `${alphabet.value}:${rotation}`));
+      signal.throwIfAborted();
+      const cached = key && loadText(key);
+      if (cached) {
+        lines = cached;
+      } else {
+        lines = await readText(
+          frame,
+          (message, fraction) => {
+            if (!signal.aborted) {
+              status.textContent = message;
+              progress.value = fraction;
+              if (fraction > 0.1) {
+                hint.textContent = "Reading on this device";
+              }
+            }
+          },
+          signal,
+          alphabet.value,
+        );
+        if (key && lines.length) {
+          saveText(key, lines);
+        }
+      }
+    }
+    signal.throwIfAborted();
+    scan.classList.remove("reading");
+    const dishes = findDishes(lines);
+    if (!dishes.length) {
+      showProblem(
+        "No dishes found",
+        "Try a closer photo, rotate the menu, or choose its writing system with the globe.",
+      );
+      return;
+    }
+    status.textContent = `Found ${dishes.length} ${dishes.length === 1 ? "dish" : "dishes"}`;
+    reading.hidden = true;
+    resetViewer(lines.map(({ box }) => box));
+    const title = sample ? `${sample[0]?.toUpperCase()}${sample.slice(1)} menu` : "Your dishes";
+    showDishes(dishes, title);
+  } catch (error) {
+    if (!signal.aborted) {
+      console.error(error);
+      showProblem(
+        "Couldn’t read this menu",
+        "Check your connection if this is your first scan, or try another photo.",
+      );
+    }
+  }
+}
+
+function showProblem(title: string, message: string) {
+  scan.classList.remove("reading");
+  status.textContent = title;
+  hint.textContent = message;
+  recovery.hidden = false;
+  progress.hidden = true;
+}
+
+async function openFile(file: File) {
+  const signal = startReading();
+  alphabet.disabled = rotate.disabled = true;
+  rotation = 0;
+  currentFile = file;
+  try {
+    const image = await createImageBitmap(file);
+    try {
+      if (signal.aborted) {
+        return;
+      }
+      drawFrame(image, image.width, image.height);
+    } finally {
+      image.close();
+    }
+    void readMenu();
+  } catch {
+    if (!signal.aborted) {
+      showHome("That file couldn’t be opened. Choose a menu image such as a JPEG, PNG, or WebP.");
+    }
+  }
+}
+
+function turnPhoto() {
+  const rotated = document.createElement("canvas");
+  rotated.width = frame.height;
+  rotated.height = frame.width;
+  const context = rotated.getContext("2d");
+  if (!context) {
     return;
   }
-  const image = await createImageBitmap(file);
-  freeze(image, image.width, image.height);
-  image.close();
-  void scan();
+  context.translate(frame.height, 0);
+  context.rotate(Math.PI / 2);
+  context.drawImage(frame, 0, 0);
+  drawFrame(rotated, rotated.width, rotated.height);
+  rotation = (rotation + 1) % 4;
+  void readMenu();
+}
+
+element("open-camera").addEventListener("click", () => void startCamera());
+capture.addEventListener("click", () => void takePhoto());
+element("close-camera").addEventListener("click", () => showHome());
+newScan.addEventListener("click", () => showHome());
+rotate.addEventListener("click", turnPhoto);
+element("retry").addEventListener("click", () => void readMenu());
+element("help-button").addEventListener("click", () =>
+  element<HTMLDialogElement>("help").showModal(),
+);
+document.querySelector(".brand")?.addEventListener("click", (event) => {
+  event.preventDefault();
+  showHome();
 });
 
-details.addEventListener("click", (event) => {
-  if (event.target === details) {
-    details.close(); // tapped the backdrop
+for (const { name, id } of [{ name: "Auto", id: "auto" }, LATIN, ...OTHER_ALPHABETS]) {
+  alphabet.add(new Option(name, id));
+}
+alphabet.addEventListener("change", () => {
+  element("language-name").textContent = alphabet.selectedOptions[0]?.text ?? "Auto";
+  void readMenu();
+});
+
+for (const button of document.querySelectorAll<HTMLButtonElement>("[data-sample]")) {
+  button.addEventListener("click", () => void readMenu(button.dataset["sample"]));
+}
+for (const button of document.querySelectorAll("[data-upload]")) {
+  button.addEventListener("click", () => upload.click());
+}
+upload.addEventListener("change", () => {
+  const file = upload.files?.[0];
+  upload.value = "";
+  if (file) {
+    void openFile(file);
   }
 });
 
-showVersion(element<HTMLDetailsElement>("version"));
-offerUpdates(element<HTMLDivElement>("update"), element<HTMLButtonElement>("reload"));
-deleteOldLookups();
-void startCamera();
-loadOcr().catch((error) => {
-  console.error(error);
-  setStatus("Could not load the text reader. Check your connection and reload.");
+document.addEventListener("dragover", (event) => {
+  if (event.dataTransfer?.types.includes("Files")) {
+    event.preventDefault();
+    drop.hidden = !!document.querySelector("dialog[open]");
+  }
 });
+document.addEventListener("dragleave", (event) => {
+  if (!event.relatedTarget) drop.hidden = true;
+});
+document.addEventListener("drop", (event) => {
+  event.preventDefault();
+  drop.hidden = true;
+  const file = event.dataTransfer?.files[0];
+  if (file && !document.querySelector("dialog[open]")) {
+    void openFile(file);
+  }
+});
+document.addEventListener("paste", (event) => {
+  const photo = event.clipboardData?.files[0];
+  if (photo && photo.type.startsWith("image/") && !document.querySelector("dialog[open]")) {
+    event.preventDefault();
+    void openFile(photo);
+  }
+});
+window.addEventListener("pagehide", () => {
+  if (!live.hidden) showHome();
+});
+setupDialogs();
+setupGallery();
+showVersion(element<HTMLDetailsElement>("version"));
+offerUpdates(element("update"), element<HTMLButtonElement>("reload"));
+deleteOldLookups();

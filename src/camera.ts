@@ -88,7 +88,7 @@ async function getVideo(video: MediaTrackConstraints): Promise<MediaStream> {
   throw lastError;
 }
 
-function stopStream(stream: MediaStream) {
+export function stopStream(stream: MediaStream) {
   for (const track of stream.getTracks()) {
     track.stop();
   }

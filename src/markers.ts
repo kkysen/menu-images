@@ -28,6 +28,7 @@ export function placeMarkers(
   screenWidth: number,
 ): Spot[] {
   const starts = dishes.map((dish) => afterPrice(dish, texts));
+  const obstacles = texts.map(shrink);
   return dishes.map((dish, i) => {
     const middle = dish.top + dish.height / 2;
     const start = starts[i] ?? dish.left + dish.width;
@@ -47,7 +48,7 @@ export function placeMarkers(
     for (let size = biggest; size > MIN_SIZE; size -= STEP) {
       const spot = spotOf(size);
       const box = { left: spot.left, top: spot.top, width: size, height: size };
-      if (!texts.some((text) => overlap(shrink(text), box))) {
+      if (!obstacles.some((text) => overlap(text, box))) {
         return spot;
       }
     }

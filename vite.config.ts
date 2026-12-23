@@ -25,8 +25,8 @@ export default defineConfig({
         description: "Point your camera at a menu and see pictures of the dishes.",
         display: "standalone",
         orientation: "portrait",
-        background_color: "#111111",
-        theme_color: "#111111",
+        background_color: "#fcf9f2",
+        theme_color: "#fcf9f2",
         icons: [
           { src: "icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "icon-512.png", sizes: "512x512", type: "image/png" },
@@ -36,7 +36,7 @@ export default defineConfig({
       workbox: {
         // So that the OCR models are cached on the first visit, not just once the app is reopened.
         clientsClaim: true,
-        globPatterns: ["**/*.{js,css,html,svg,png}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,webp,woff2}"],
         // The OCR models, runtime, and list of dishes are too big to precache, so cache them the first time they load.
         runtimeCaching: [
           {

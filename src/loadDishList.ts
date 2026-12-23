@@ -13,7 +13,7 @@ export function loadDishList(): Promise<DishList> {
 }
 
 async function download(): Promise<DishList> {
-  const response = await fetch(listUrl);
+  const response = await fetch(listUrl, { signal: AbortSignal.timeout(15000) });
   if (!response.ok) {
     throw new Error(`The list of dishes failed to download: ${response.status}`);
   }

@@ -19,6 +19,8 @@
     "check": "bun run typecheck && bun lint --max-warnings 0 && bun fmt --check"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.2",
     "@gutenye/ocr-models": "^1.4.2",
     "onnxruntime-web": "^1.30.0"
   },
