@@ -74,8 +74,8 @@ const FOUND_TTL_MS = 90 * DAY_MS;
 const MISSING_TTL_MS = 7 * DAY_MS;
 
 /** Change this when the search changes, so that what the old one found isn't shown anymore. */
-const STORAGE_PREFIX = "dish4:";
-const OLD_STORAGE_PREFIXES = ["dish:", "dish2:", "dish3:"];
+const STORAGE_PREFIX = "dish5:";
+const OLD_STORAGE_PREFIXES = ["dish:", "dish2:", "dish3:", "dish4:"];
 
 function storageKey(key: string): string {
   return STORAGE_PREFIX + key;
@@ -134,10 +134,11 @@ export function lookUpDish(dish: string): Promise<DishInfo | undefined> {
     if (saved) {
       info = Promise.resolve(saved.info);
     } else {
-      info = findDish(dish);
-      // Only finished lookups are saved: a network error is retried next time.
-      info.then(
-        (found) => saveLookup(key, found),
+      const lookup = findDish(dish);
+      info = lookup.then(({ info }) => info);
+      // Only finished lookups are saved: one with an error is retried next time.
+      lookup.then(
+        ({ info, finished }) => (finished ? saveLookup(key, info) : cache.delete(key)),
         () => cache.delete(key),
       );
     }
@@ -146,25 +147,31 @@ export function lookUpDish(dish: string): Promise<DishInfo | undefined> {
   return info;
 }
 
-async function findDish(dish: string): Promise<DishInfo | undefined> {
+type Lookup = {
+  info: DishInfo | undefined;
+  /** Whether all searches worked, so that trying again wouldn't find anything better. */
+  finished: boolean;
+};
+
+async function findDish(dish: string): Promise<Lookup> {
   // Without the list, e.g. offline the first time, there's still the search.
   const list = await loadDishList().catch(() => undefined);
   const names = [...new Set([dish, withoutFillerWords(dish)])].filter(Boolean);
   for (const name of names) {
     const listed = list && findListed(list, name);
     if (listed) {
-      return listed;
+      return { info: listed, finished: true };
     }
   }
   const closest = () => list && findClosest(list, dish);
   try {
-    return (await searchOnline(dish, names)) ?? closest();
+    return { info: (await searchOnline(dish, names)) ?? closest(), finished: true };
   } catch (error) {
     const similar = closest();
     if (!similar) {
       throw error;
     }
-    return similar;
+    return { info: similar, finished: false };
   }
 }
 
@@ -194,6 +201,8 @@ function withoutFillerWords(dish: string): string {
 }
 
 type QueryResponse<T> = {
+  /** Like that the search is too busy, which still comes with a status of 200. */
+  error?: { code: string; info: string };
   query?: {
     pages?: T[];
     normalized?: { from: string; to: string }[];
@@ -212,6 +221,9 @@ async function queryApi<T>(host: string, params: Record<string, string>) {
     ...params,
   });
   const json = (await fetchJson(`https://${host}/w/api.php?${search}`)) as QueryResponse<T>;
+  if (json.error) {
+    throw new Error(`${host} failed: ${json.error.code}: ${json.error.info}`);
+  }
   return json.query;
 }
 
