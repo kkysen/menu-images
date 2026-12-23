@@ -1,4 +1,5 @@
 import "./style.css";
+import { onBackButton } from "./backButton";
 import { describeCamera, openCamera, takePicture } from "./camera";
 import { type Dish, findDishes } from "./dishes";
 import { type DishInfo, lookUpDish } from "./images";
@@ -32,6 +33,7 @@ const cameraInfo = element<HTMLSpanElement>("camera-info");
 
 let scanId = 0;
 let stream: MediaStream | undefined;
+let ignoreBackButton: (() => void) | undefined;
 
 function setStatus(text: string) {
   status.textContent = text;
@@ -54,6 +56,8 @@ async function startCamera() {
 }
 
 function showLive() {
+  ignoreBackButton?.();
+  ignoreBackButton = undefined;
   scanId++;
   frame.hidden = true;
   camera.hidden = false;
@@ -75,6 +79,8 @@ function freeze(source: CanvasImageSource, width: number, height: number) {
   camera.hidden = true;
   capture.hidden = true;
   retake.hidden = false;
+  // Go back to the camera, rather than closing the app.
+  ignoreBackButton ??= onBackButton(showLive);
 }
 
 /** Waits until the page has been drawn with the changes made so far. */
