@@ -11,7 +11,7 @@ export default defineConfig({
   // `src/ocrWorker.ts` imports modules.
   worker: { format: "es" },
   resolve: {
-    // Just ONNX Runtime's WebAssembly (CPU) backend, which `scripts/copy-assets.js` copies:
+    // Just ONNX Runtime's WebAssembly (CPU) backend, which `scripts/copy-assets.ts` copies:
     // the default build also has WebGPU, which needs a different, larger WebAssembly file.
     alias: [{ find: /^onnxruntime-web$/, replacement: "onnxruntime-web/wasm" }],
   },

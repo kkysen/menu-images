@@ -1,9 +1,9 @@
+import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { findTextBoxes, joinSplitLines } from "../src/textBoxes.ts";
+import { findTextBoxes, joinSplitLines, type TextBox } from "../src/textBoxes.ts";
 
 /** A map with a tilted bar of text at each of `bars`. */
-function mapWith(size, bars) {
+function mapWith(size: number, bars: readonly TextBox[]): Float32Array {
   return Float32Array.from({ length: size * size }, (_, i) => {
     const [px, py] = [(i % size) + 0.5, Math.floor(i / size) + 0.5];
     return bars.some(({ x, y, width, height, angle }) => {
@@ -17,7 +17,7 @@ function mapWith(size, bars) {
   });
 }
 
-function near(actual, expected, tolerance) {
+function near(actual: number, expected: number, tolerance: number) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} isn't close to ${expected}`);
 }
 
@@ -30,12 +30,14 @@ for (const degrees of [-10, 0, 4, 20]) {
       200,
     );
     assert.equal(boxes.length, 1);
-    near(boxes[0].x, 100, 1.5);
-    near(boxes[0].y, 90, 1.5);
-    near(boxes[0].angle, angle, 0.03);
+    const [box] = boxes;
+    assert.ok(box);
+    near(box.x, 100, 1.5);
+    near(box.y, 90, 1.5);
+    near(box.angle, angle, 0.03);
     // Bigger than the bar, but not by much.
-    assert.ok(boxes[0].width > 120 && boxes[0].width < 145);
-    assert.ok(boxes[0].height > 14 && boxes[0].height < 32);
+    assert.ok(box.width > 120 && box.width < 145);
+    assert.ok(box.height > 14 && box.height < 32);
   });
 }
 
@@ -47,7 +49,13 @@ test("ignores specks", () => {
 });
 
 test("joins a split line, but not columns, prices, or other lines", () => {
-  const box = (x, y, width, height = 20) => ({ x, y, width, height, angle: 0 });
+  const box = (x: number, y: number, width: number, height = 20): TextBox => ({
+    x,
+    y,
+    width,
+    height,
+    angle: 0,
+  });
   assert.equal(joinSplitLines([box(50, 10, 100), box(152, 11, 100)]).length, 1);
   assert.equal(joinSplitLines([box(50, 10, 100), box(250, 10, 100)]).length, 2);
   assert.equal(joinSplitLines([box(50, 10, 100), box(152, 30, 100)]).length, 2);

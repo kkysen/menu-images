@@ -1,10 +1,15 @@
+import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { mostRelevant } from "../src/relevance.ts";
+import { mostRelevant, type Result } from "../src/relevance.ts";
 
-const isAboutDish = (dish, result) => mostRelevant(dish, [result], (r) => r) !== undefined;
+const isAboutDish = (dish: string, result: Result) =>
+  mostRelevant(dish, [result], (r) => r) !== undefined;
 
-const result = (title, text, ...categories) => ({ title, text, categories });
+const result = (title: string, text: string, ...categories: string[]): Result => ({
+  title,
+  text,
+  categories,
+});
 
 test("never shows anything sexual, even if it's about food", () => {
   const foodPlay = result("Food play", "", "Paraphilias", "Sexual fetishism", "Food and drink");

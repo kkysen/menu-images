@@ -1,0 +1,3 @@
+[run]
+# Run `vite` and the other tools with Bun instead of Node.js.
+bun = true

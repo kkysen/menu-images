@@ -12,20 +12,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      # Node, as `mise.toml` pins it.
+      # Bun, as `mise.toml` pins it.
       - uses: jdx/mise-action@v5.2.2
 
       - uses: actions/cache@v6.1.0
         with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-          restore-keys: npm-${{ runner.os }}-
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
 
-      - run: npm ci
+      - run: bun install --frozen-lockfile
 
-      - run: npm run check
+      - run: bun run check
 
-      - run: npm test
+      - run: bun run test
 
   # Publish the app, since the camera only works on a page served over HTTPS.
   pages:
@@ -50,14 +50,14 @@ jobs:
 
       - uses: actions/cache@v6.1.0
         with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-          restore-keys: npm-${{ runner.os }}-
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
 
       - name: build
         run: |
-          npm ci
-          npm run build
+          bun install --frozen-lockfile
+          bun run build
 
       - uses: actions/configure-pages@v6.0.0
 

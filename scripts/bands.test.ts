@@ -1,6 +1,6 @@
+import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { hasMovingBands } from "../src/bands.ts";
+import { type Brightness, hasMovingBands } from "../src/bands.ts";
 
 const SIZE = 64;
 /** When each frame is taken, in seconds, from a video with 30 frames a second. */
@@ -9,17 +9,17 @@ const TIMES = [0, 2, 5, 8, 12, 14, 18, 21, 25, 27, 31, 34].map((frame) => frame 
 const READOUT = 0.012;
 
 /** Something like a page of text: light, with dark lines of different lengths. */
-function page(x, y) {
+function page(x: number, y: number): number {
   const line = Math.floor((y + 600) / 3);
   return line % 2 === 0 && x > 6 && x < 40 + ((line * 7) % 20) ? 0.2 : 0.9;
 }
 
 /** Paper that isn't lit evenly. */
-function shade(x, y) {
+function shade(x: number, y: number): number {
   return 0.7 + 0.3 * (x / SIZE) - 0.2 * (y / SIZE) ** 2;
 }
 
-function video(pixel) {
+function video(pixel: (x: number, y: number, time: number) => number): Brightness[] {
   // Always the same noise, so that a test can't fail only sometimes.
   let state = 7;
   const noise = () => {
@@ -35,13 +35,15 @@ function video(pixel) {
 }
 
 /** The light from a screen from the start until `time`, if it's lit for `duty` of each refresh. */
-function light(time, hz, duty) {
+function light(time: number, hz: number, duty: number): number {
   const refreshes = Math.floor(time * hz);
   return (refreshes + Math.min(time * hz - refreshes, duty) / duty) / hz;
 }
 
+type Screen = { hz: number; duty: number; exposure: number; down?: boolean };
+
 /** A screen filmed by a slightly shaky hand, with the bands down the image or across it. */
-function screen({ hz, duty, exposure, down }) {
+function screen({ hz, duty, exposure, down }: Screen): Brightness[] {
   return video((x, y, time) => {
     const start = time + ((down ? y : x) / SIZE) * READOUT;
     const lit = (light(start + exposure, hz, duty) - light(start, hz, duty)) / exposure;
@@ -79,10 +81,11 @@ for (const [dx, dy] of [
   [2, 2],
   [5, 1],
   [1, 6],
-]) {
+] as const) {
   test(`ignores paper with a phone shaking by ${dx}, ${dy}`, () => {
     const shaking = video((x, y, time) => {
-      const [left, top] = [dx * Math.sin(5 * time), dy * Math.cos(4 * time)].map(Math.round);
+      const left = Math.round(dx * Math.sin(5 * time));
+      const top = Math.round(dy * Math.cos(4 * time));
       return 0.8 * page(x + left, y + top) * shade(x, y);
     });
     assert.equal(hasMovingBands(shaking), false);

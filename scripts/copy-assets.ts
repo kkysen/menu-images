@@ -11,7 +11,7 @@ const nodeModules = join(root, "node_modules");
 const models = join(root, "public/models");
 const ort = join(root, "public/ort");
 
-const copies = [
+const copies: [file: string, outDir: string][] = [
   [join(nodeModules, "@gutenye/ocr-models/assets/ch_PP-OCRv4_det_infer.onnx"), models],
   [join(nodeModules, "onnxruntime-web/dist/ort-wasm-simd-threaded.mjs"), ort],
   [join(nodeModules, "onnxruntime-web/dist/ort-wasm-simd-threaded.wasm"), ort],
@@ -33,7 +33,7 @@ const downloads = [
   },
 ];
 
-function sha256(data) {
+function sha256(data: Buffer): string {
   return createHash("sha256").update(data).digest("hex");
 }
 

@@ -1,0 +1,11 @@
+{
+  // What runs in Bun instead of the browser, whose types would conflict in one project.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["bun"],
+    "allowImportingTsExtensions": true,
+    // `vite-plugin-pwa`'s types need packages that aren't installed.
+    "skipLibCheck": true
+  },
+  "include": [".", "../vite.config.ts"]
+}

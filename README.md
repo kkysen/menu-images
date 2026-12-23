@@ -27,17 +27,17 @@ The OCR models and runtime (about 27 MB) download the first time, then stay cach
 
 ```sh
 mise install
-npm install
+bun install
 pre-commit install
 ```
 
-`npm install` also downloads and copies the OCR models and runtime into `public/` (`scripts/copy-assets.js`).
-- `npm run dev`: serve locally (`--host`, so a phone on the same Wi-Fi can open it;
+`bun install` also downloads and copies the OCR models and runtime into `public/` (`scripts/copy-assets.ts`).
+- `bun run dev`: serve locally (`--host`, so a phone on the same Wi-Fi can open it;
   the camera needs HTTPS there, so use "Photo" or the deployed site).
-- `npm run check`: type-check with `tsrs` and lint/format-check with `biome`.
-- `npm test`: test what doesn't need a browser:
+- `bun run check`: type-check with `bun check` and lint/format-check with `biome`.
+- `bun run test`: test what doesn't need a browser:
   finding lines of text, choosing photos, and telling the flicker of a screen apart from a moving phone.
-- `npm run build`: build into `dist/`.
+- `bun run build`: build into `dist/`.
 
 The version in the corner is `major.minor` from `package.json`, then the number of commits.
 

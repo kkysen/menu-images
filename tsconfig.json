@@ -1,5 +1,5 @@
 {
-  // Every check `tsrs` (TypeScript 7.1) has, on: `strict` covers the core ones,
+  // Every check `bun check` has, on: `strict` covers the core ones,
   // and the rest catch what it lets through.
   "compilerOptions": {
     "target": "es2024",
