@@ -72,6 +72,12 @@ The tests serve `dist/` under a subpath on loopback and block external photo req
 - `bun run test:browser` exercises the samples, gallery, editing, saved dishes, zoom, and denied camera access at nine screen sizes.
   Pass widths to run a subset, e.g. `bun run test:browser 393 780`.
   Set `$SCREENSHOTS` to a directory such as `.scratch/screens` to save screenshots.
+- `bun run test:camera` uses a simulated camera with a real video track.
+  It checks delayed permission, closing the camera, still capture, and video fallback.
+  Set `$BROWSER` to `webkit` or `firefox` to test another installed browser.
+- `bun run test:offline` loads the production service worker in Chromium, saves a dish,
+  disconnects, reloads, and scans a different bilingual menu using the cached models.
+  Remote thumbnails use local test images served at their usual URLs.
 - `bun run benchmark languages` uploads 12 generated menus on an English browser.
   The images in `scripts/browser/languages/` use Noto Sans and have fixed pixels across platforms.
   The test allows at most one additional reader per menu.

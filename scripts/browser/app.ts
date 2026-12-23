@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import { resolve, sep } from "node:path";
-import { type Browser, chromium, firefox, webkit } from "playwright";
+import { type Browser, chromium, firefox, type Page, type Route, webkit } from "playwright";
+
+/** WebKit routes local `blob:` reads through the network hook too, including OCR model data. */
+export async function blockRemote(
+  page: Page,
+  url: string,
+  local: (route: Route) => Promise<void> = (route) => route.continue(),
+) {
+  const origin = new URL(url).origin;
+  await page
+    .context()
+    .route("**/*", (route) =>
+      new URL(route.request().url()).origin === origin ? local(route) : route.abort(),
+    );
+}
 
 /** Run the actual build under a subpath, including workers, the manifest, and offline storage. */
 export async function testApp(run: (browser: Browser, url: string) => Promise<void>) {

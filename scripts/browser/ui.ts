@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import type { Page } from "playwright";
-import { testApp } from "./app.ts";
+import { blockRemote, testApp } from "./app.ts";
 
 const sizes = [
   [393, 852],
@@ -101,14 +101,16 @@ await testApp(async (browser, url) => {
     const unexpected: string[] = [];
     page.on("pageerror", (error) => errors.push(error));
     page.setDefaultTimeout(10000);
-    await page.context().route("**/*", (route) => {
-      const target = route.request().url();
-      if (!target.startsWith(url) || /\/models\/|\.wasm$|\.tsv$/.test(target)) {
-        unexpected.push(target);
-        return route.abort();
+    page.on("request", (request) => {
+      const target = new URL(request.url());
+      if (
+        target.origin !== new URL(url).origin ||
+        /\/models\/|\.(?:wasm|tsv|onnx)$/.test(target.pathname)
+      ) {
+        unexpected.push(target.href);
       }
-      return route.continue();
     });
+    await blockRemote(page, url);
     await page.addInitScript(() => {
       if (navigator.mediaDevices) {
         navigator.mediaDevices.getUserMedia = async () => {

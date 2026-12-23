@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { dishKey } from "../../src/dishKey.ts";
-import { testApp } from "./app.ts";
+import { blockRemote, testApp } from "./app.ts";
 import { languages } from "./languages.ts";
 import photos from "./menus.json";
 
@@ -71,13 +71,13 @@ await testApp(async (browser, url) => {
   page.on("pageerror", (error) => errors.push(error));
   // Use the local models and catalog without sending dish names or loading remote thumbnails.
   let skippedHints = 0;
-  await page.context().route("**/*", (route) => {
+  await blockRemote(page, url, (route) => {
     const src = route.request().url();
     if (withoutHints && /\/assets\/alphabets-[^/]+\.onnx$/.test(src)) {
       skippedHints++;
       return route.abort();
     }
-    return src.startsWith(url) ? route.continue() : route.abort();
+    return route.continue();
   });
   await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { value: false }));
   const models: string[] = [];
