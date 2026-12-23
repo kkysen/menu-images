@@ -211,14 +211,17 @@ function showDetails(dish: Dish, info: DishInfo | undefined) {
 }
 
 capture.addEventListener("click", async () => {
-  if (!stream || !camera.videoWidth) {
+  // Until the first frame, there's nothing to draw.
+  if (!stream || camera.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
     return;
   }
   capture.disabled = true;
   try {
-    const picture = await takePicture(stream, camera, MAX_FRAME_SIZE);
-    freeze(picture, picture.width, picture.height);
-    picture.close();
+    const { source, width, height } = await takePicture(stream, camera, MAX_FRAME_SIZE);
+    freeze(source, width, height);
+    if (source instanceof ImageBitmap) {
+      source.close();
+    }
   } finally {
     capture.disabled = false;
   }

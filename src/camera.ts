@@ -157,6 +157,9 @@ async function enableAutofocus(track: MediaStreamTrack) {
   }
 }
 
+/** Something to draw, and its size. */
+export type Picture = { source: ImageBitmap | HTMLVideoElement; width: number; height: number };
+
 /**
  * Takes a picture at least `minSize` pixels on its longest side, if possible.
  * It's the current frame of the video if that's big enough, since it's instant.
@@ -167,16 +170,18 @@ export async function takePicture(
   stream: MediaStream,
   video: HTMLVideoElement,
   minSize: number,
-): Promise<ImageBitmap> {
+): Promise<Picture> {
   const ImageCapture = (window as { ImageCapture?: ImageCaptureConstructor }).ImageCapture;
   const [track] = stream.getVideoTracks();
   const bigEnough = Math.max(video.videoWidth, video.videoHeight) >= minSize;
   if (!bigEnough && ImageCapture && track) {
     try {
-      return await createImageBitmap(await new ImageCapture(track).takePhoto());
+      const source = await createImageBitmap(await new ImageCapture(track).takePhoto());
+      return { source, width: source.width, height: source.height };
     } catch (error) {
       console.warn("Could not take a photo, so using a video frame instead", error);
     }
   }
-  return await createImageBitmap(video);
+  // Not copied into an `ImageBitmap` first, since that's an extra copy of a 4K frame.
+  return { source: video, width: video.videoWidth, height: video.videoHeight };
 }
