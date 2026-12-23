@@ -65,3 +65,30 @@ test("keeps a tight list of dishes with prices", () => {
     ["Extra Noodle", "Bean Sprouts", "Shrimp"],
   );
 });
+
+test("finds the header that each dish is under", () => {
+  const lines = [
+    line("RAMEN", 480, 50, 25), // in the middle, above both columns
+    line("Naruto 14", 225, 110, 20),
+    line("TOPPINGS", 664, 158, 16),
+    line("Corn 2", 660, 240, 14),
+    line("*ADDITIONAL SPICY +1$", 363, 200, 14),
+    line("Miso 15", 233, 276, 20),
+    line("Tan Tan 16", 237, 360, 20),
+    line("Sura Tan 16", 242, 490, 20),
+  ];
+  assert.deepEqual(
+    findDishes(lines).map(({ name, section }) => [name, section]),
+    [
+      ["Naruto", "RAMEN"],
+      ["Corn", "TOPPINGS"],
+      ["Miso", "RAMEN"],
+      ["Tan Tan", "RAMEN"],
+      ["Sura Tan", "RAMEN"],
+    ],
+  );
+});
+
+test("ignores the price of a single piece", () => {
+  assert.deepEqual(names("Mochi Ice Cream 8", "Individual per piece 3"), ["Mochi Ice Cream"]);
+});

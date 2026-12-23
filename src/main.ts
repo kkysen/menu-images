@@ -167,13 +167,13 @@ async function scan() {
   raiseResults();
   results.hidden = false;
   for (const dish of dishes) {
-    showDish(dish, id);
+    showDish(dish, dishes, id);
   }
   placeDishes();
 }
 
 /** Adds a marker over `dish` in the frame and a row for it in the list, then fills in its picture. */
-function showDish(dish: Dish, id: number) {
+function showDish(dish: Dish, menu: readonly Dish[], id: number) {
   const marker = document.createElement("button");
   marker.className = "marker loading";
   marker.setAttribute("aria-label", dish.name);
@@ -199,7 +199,7 @@ function showDish(dish: Dish, id: number) {
   row.className = "loading";
   dishList.append(row);
 
-  lookUpDish(dish.name).then(
+  lookUpDish(dish, menu).then(
     (info) => {
       if (id !== scanId) {
         return;

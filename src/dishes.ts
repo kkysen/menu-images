@@ -127,6 +127,8 @@ function endsSentence(text: string): boolean {
 export type Dish = {
   name: string;
   line: TextLine;
+  /** The header that it's under, like "RAMEN". */
+  section?: string;
 };
 
 /** Whether nearly all of a menu's dishes aren't in capitals, so that what is must be a header. */
@@ -190,6 +192,32 @@ function findDescriptions(
   return descriptions;
 }
 
+/**
+ * Finds the header that each dish is under.
+ * It's the closest one above that starts at the same place, or else one in the middle, with no dishes that do.
+ */
+function findSections(dishes: readonly Dish[], headers: readonly TextLine[]) {
+  const isAbove = (header: TextLine, { line }: Dish) => header.box.top < line.box.top;
+  const isAligned = (header: TextLine, { line }: Dish) =>
+    Math.abs(header.box.left - line.box.left) < 2 * Math.max(header.size, line.size);
+  const lowest = (some: readonly TextLine[]) => some.toSorted((a, b) => b.box.top - a.box.top)[0];
+  const centered = headers.filter(
+    (header) => !dishes.some((dish) => isAbove(header, dish) && isAligned(header, dish)),
+  );
+  for (const dish of dishes) {
+    const above = headers.filter((header) => isAbove(header, dish));
+    const header =
+      lowest(above.filter((header) => isAligned(header, dish))) ??
+      lowest(above.filter((header) => centered.includes(header)));
+    if (header) {
+      dish.section = cleanLine(header.text);
+    }
+  }
+}
+
+/** A price for one of something that was already on the menu. */
+const PER_PIECE = /\bper (piece|person|order|serving)\b/i;
+
 /** Picks out the lines of a menu that look like dish names. */
 export function findDishes(lines: TextLine[]): Dish[] {
   const seen = new Set<string>();
@@ -198,17 +226,29 @@ export function findDishes(lines: TextLine[]): Dish[] {
   const skipCapitals = capitalsAreHeaders(readable.map(({ text }) => cleanLine(text)));
   const isHeader = ({ text }: TextLine) => skipCapitals && isAllCapitals(cleanLine(text));
   const descriptions = findDescriptions(readable, isHeader);
+  const headers = readable.filter(
+    (line) =>
+      // Not like "*ADDITIONAL SPICY +1$".
+      (isHeader(line) && !/[\p{Nd}*+]/u.test(line.text)) ||
+      NON_DISHES.has(cleanLine(line.text).toLowerCase()),
+  );
   for (const line of readable) {
     if (isHeader(line) || descriptions.has(line)) {
       continue;
     }
     const name = cleanLine(line.text);
     const key = name.toLowerCase();
-    if (!looksLikeDish(name) || endsSentence(line.text.replace(PRICE, " ")) || seen.has(key)) {
+    if (
+      !looksLikeDish(name) ||
+      PER_PIECE.test(name) ||
+      endsSentence(line.text.replace(PRICE, " ")) ||
+      seen.has(key)
+    ) {
       continue;
     }
     seen.add(key);
     dishes.push({ name, line });
   }
+  findSections(dishes, headers);
   return dishes;
 }

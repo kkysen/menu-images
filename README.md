@@ -23,6 +23,7 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
    so most are found without searching.
    For the rest, it searches Wikipedia, in the menu's language, and Wikimedia Commons,
    then shows the most similar dish in the list.
+   `src/menuContext.ts` uses the rest of the menu to tell what a dish is, like that "Miso" under "RAMEN" is a ramen.
    No API key or server needed.
 5. A photo appears next to each dish and in a list; tap one, or its name on the menu,
    for a bigger photo and a description.

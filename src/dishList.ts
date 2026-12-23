@@ -8,6 +8,8 @@ export type DishInfo = {
   pageUrl: string;
   /** Whether it's only something like the dish, since nothing had its whole name. */
   similar?: boolean;
+  /** Whether it's more often in a dish than one itself, like miso. */
+  isIngredient?: boolean;
 };
 
 /** A line of `data/dishes.tsv`, which `scripts/fetch-dishes.ts` makes. */
@@ -19,6 +21,7 @@ type ListedDish = {
   links: number;
   article: string;
   description: string;
+  isIngredient: boolean;
 };
 
 export type DishList = {
@@ -26,6 +29,8 @@ export type DishList = {
   names: ReadonlyMap<string, ListedDish>;
   /** The names that are safe to look for in part of a longer one: a "bun" is coffee in some languages. */
   english: ReadonlySet<string>;
+  /** English names by what they look like when they're misread, which is found with `looks`. */
+  byLooks: ReadonlyMap<string, string>;
 };
 
 /** The width of photos, which has to be one that Wikimedia allows. */
@@ -38,8 +43,9 @@ const MIN_PART = 3;
 export function parseDishList(text: string): DishList {
   const names = new Map<string, ListedDish>();
   const english = new Set<string>();
+  const byLooks = new Map<string, string>();
   for (const line of text.split("\n")) {
-    const [id, title, photo, links, article, description = "", ...keys] = line.split("\t");
+    const [id, title, photo, links, article, description = "", type, ...keys] = line.split("\t");
     if (!id || !title || !photo) {
       continue;
     }
@@ -50,6 +56,7 @@ export function parseDishList(text: string): DishList {
       links: Number(links),
       article: article === "=" ? title : (article ?? ""),
       description,
+      isIngredient: type === "i",
     };
     let isEnglish = true;
     for (const key of keys) {
@@ -60,10 +67,31 @@ export function parseDishList(text: string): DishList {
       names.set(key, dish);
       if (isEnglish) {
         english.add(key);
+        // The best known one, which comes first.
+        if (!byLooks.has(looks(key))) {
+          byLooks.set(looks(key), key);
+        }
       }
     }
   }
-  return { names, english };
+  return { names, english, byLooks };
+}
+
+/** Makes letters that are easily mistaken for each other the same. */
+function looks(word: string): string {
+  return word.replace(/[il1]/g, "l").replaceAll("0", "o").replaceAll("rn", "m");
+}
+
+/** Shorter words than this are too often another word when a letter is changed. */
+const MIN_CORRECTED = 5;
+
+/** Replaces words that aren't any food, but look just like one, like "Noodie". */
+export function correctMisread({ names, byLooks }: DishList, name: string): string {
+  return name.replace(/[A-Za-z01]+/g, (word) => {
+    const key = dishKey(word);
+    const correct = byLooks.get(looks(key));
+    return !correct || key.length < MIN_CORRECTED || names.has(key) ? word : correct;
+  });
 }
 
 /** Shorter names than this have to be the dish's main one, like "pho": "tan" is also a name for ayran. */
@@ -84,6 +112,51 @@ const SHAPES = new Set([
   "dish",
 ]);
 
+/**
+ * Finds the best known dish that's described as just `name` from `cuisine`, like "Japanese fish cake",
+ * unless `name` itself is better known: noodles are just noodles.
+ */
+export function findDescribed(
+  { names }: DishList,
+  cuisine: string,
+  name: string,
+): DishInfo | undefined {
+  const description = `${cuisine} ${name}`;
+  const key = dishKey(description);
+  const known = names.get(dishKey(name))?.links ?? 0;
+  for (const dish of names.values()) {
+    if (
+      dish.links > known &&
+      dish.description.length < 2 * description.length &&
+      dishKey(dish.description) === key
+    ) {
+      return dishInfo(dish);
+    }
+  }
+  return undefined;
+}
+
+/** Finds the best known dish whose name starts with `name` and that's a `kind`, like the beer Asahi Super Dry. */
+export function findKind(
+  { names, english }: DishList,
+  name: string,
+  kind: string,
+): DishInfo | undefined {
+  const start = `${dishWords(name).join(" ")} `;
+  const kindWords = ` ${dishWords(kind).join(" ")} `;
+  for (const key of english) {
+    const dish = names.get(key);
+    if (
+      dish &&
+      dishWords(dish.title).join(" ").startsWith(start) &&
+      ` ${dishWords(dish.description).join(" ")} `.includes(kindWords)
+    ) {
+      return { ...dishInfo(dish), similar: true };
+    }
+  }
+  return undefined;
+}
+
 /** Finds the dish with exactly this name, apart from accents, spaces, and plurals. */
 export function findListed({ names }: DishList, name: string): DishInfo | undefined {
   const dish = names.get(dishKey(name));
@@ -101,14 +174,22 @@ function findSimilar(
   onlyAtEnd = false,
 ): DishInfo | undefined {
   const words = dishWords(name).flatMap(splitUnspaced);
+  // "Jun-Gin" isn't a kind of gin.
+  const hyphenated = new Set(
+    [...name.matchAll(/(?<=\p{L}-)\p{L}+/gu)].flatMap(([word]) => dishWords(word)),
+  );
   for (let count = words.length; count > 0; count--) {
     const last = words.length - count;
     for (let start = last; start >= (onlyAtEnd ? last : 0); start--) {
+      if (start > 0 && hyphenated.has(words[start] ?? "")) {
+        continue;
+      }
       const part = words.slice(start, start + count).join("");
       const dish = names.get(part);
       const known = english.has(part)
         ? !SHAPES.has(part)
-        : !/^[\p{Script=Latin}\p{N}]+$/u.test(part);
+        : // Several words together are rarely another language's name by chance: "Chu-Hi" is chuhai.
+          (count > 1 && part.length >= MIN_OTHER_NAME) || !/^[\p{Script=Latin}\p{N}]+$/u.test(part);
       const longEnough =
         part.length >= (isUnspaced(part) ? 2 : MIN_PART) &&
         (part.length >= MIN_OTHER_NAME || isUnspaced(part) || part === dishKey(dish?.title ?? ""));
@@ -194,7 +275,7 @@ function splitUnspaced(word: string): string[] {
   return isUnspaced(word) ? (word.match(/.\p{M}*/gu) ?? []) : [word];
 }
 
-function dishInfo({ id, title, photo, article, description }: ListedDish): DishInfo {
+function dishInfo({ id, title, photo, article, description, isIngredient }: ListedDish): DishInfo {
   const [folder = "", file = ""] = photo.split("/", 2);
   const encoded = encodeURIComponent(file);
   const path = `${folder.slice(0, 1)}/${folder}/${encoded}`;
@@ -207,5 +288,6 @@ function dishInfo({ id, title, photo, article, description }: ListedDish): DishI
     pageUrl: article
       ? `https://en.wikipedia.org/wiki/${encodeURIComponent(article.replaceAll(" ", "_"))}`
       : `https://www.wikidata.org/wiki/${id}`,
+    ...(isIngredient && { isIngredient }),
   };
 }

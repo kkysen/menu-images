@@ -25,6 +25,9 @@ const NOT_ON_MENUS =
 /** Names in the alphabets that the app reads, except for a few letters that could be any word. */
 const READABLE =
   /^(?!.{1,2}$)[\p{Script=Latin}\p{N}]+$|^(?!.$)[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー\p{Script=Hangul}\p{Script=Thai}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Devanagari}\p{Script=Greek}\p{Script=Tamil}\p{Script=Telugu}\p{M}\p{Script=Latin}\p{N}]+$/u;
+/** Kinds of things that are more often in a dish than one themselves. */
+const INGREDIENT =
+  /^(food ingredient|fruit|edible fruit|taxon|cultivar|condiment|sauce|spice|herb|seed|nut|berry|citrus fruit|vegetable|(root|leaf) vegetable|pickle|meat|pork|beef|cut of .*|offal|seafood|fish|.* as food|.* paste|.*mushroom|cheese|.* cheese|kamaboko|soy food|agricultural product|useful plant|organisms known by a particular common name)$/i;
 /** What Wikimedia can make thumbnails of as they are. */
 const PHOTO = /\.(jpe?g|png|webp)$/i;
 
@@ -191,7 +194,7 @@ claim("english", ({ englishAliases }) => englishAliases);
 claim("other", ({ names }) => names);
 claim("other", ({ aliases }) => aliases);
 
-const lines = dishes.flatMap(({ id, photo, links, title, description, article, names }) => {
+const lines = dishes.flatMap(({ id, photo, links, title, description, article, names, kinds }) => {
   const { english, other } = namesOf.get(id) ?? { english: [], other: [] };
   // Brands often only have a name that's for all languages, which isn't marked as English.
   const latin = names.find((text) => /^[\p{Script=Latin}\P{L}]+$/u.test(text));
@@ -200,8 +203,11 @@ const lines = dishes.flatMap(({ id, photo, links, title, description, article, n
     return [];
   }
   const link = article === name ? "=" : (article ?? "");
+  const type = kinds.some((kind) => INGREDIENT.test(kind)) ? "i" : "";
   // An empty field separates the English names from the rest.
-  return [[id, name, photo, links, link, description ?? "", ...english, "", ...other].join("\t")];
+  return [
+    [id, name, photo, links, link, description ?? "", type, ...english, "", ...other].join("\t"),
+  ];
 });
 writeFileSync(output, `${lines.join("\n")}\n`);
 console.log(`${lines.length} dishes with ${owners.size} names`);

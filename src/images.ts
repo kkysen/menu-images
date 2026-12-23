@@ -1,7 +1,16 @@
 import { dishKey } from "./dishKey";
-import { type DishInfo, findClosest, findListed } from "./dishList";
+import type { Dish } from "./dishes";
+import { correctMisread, type DishInfo, type DishList, findClosest, findListed } from "./dishList";
 import { loadDishList } from "./loadDishList";
-import { isSafeFood, mostRelevant, type Result } from "./relevance";
+import {
+  type Context,
+  fallback,
+  findCuisine,
+  findInContext,
+  findSectionKind,
+  localName,
+} from "./menuContext";
+import { isSafeFood, mostRelevant, relevance, type Result } from "./relevance";
 import { fetchJson } from "./requests";
 
 type WikipediaPage = {
@@ -48,6 +57,7 @@ const FILLER_WORDS = new Set([
   "daily",
   "style",
   "extra",
+  "mega",
   "hot",
   "cold",
   "iced",
@@ -123,18 +133,30 @@ function saveLookup(key: string, info: DishInfo | undefined) {
  * It looks in the app's own list first, which has the names of well-known dishes in every language.
  * For the rest, it tries the Wikipedia article with the dish's name, then a search of Wikipedia,
  * then a photo search on Wikimedia Commons, then both searches again with words like "House" or "Grandma's" left out.
- * If there's still nothing, it's whatever the dish is a kind of.
+ * If there's still nothing, it's whatever the dish is a kind of, or what it's under on the menu.
  * Results are saved on the phone, since the same dishes come up again and again.
  */
-export function lookUpDish(dish: string): Promise<DishInfo | undefined> {
-  const key = dish.toLowerCase();
+export async function lookUpDish(
+  { name: dish, section }: Dish,
+  menu: readonly Dish[],
+): Promise<DishInfo | undefined> {
+  // Without the list, e.g. offline the first time, there's still the search.
+  const list = await loadDishList().catch(() => undefined);
+  const context: Context = list
+    ? {
+        kind: section ? findSectionKind(list, section) : undefined,
+        cuisine: findCuisine(list, menu),
+      }
+    : {};
+  // The same name can be something else on another menu.
+  const key = [dish, context.kind?.title ?? "", context.cuisine ?? ""].join("|").toLowerCase();
   let info = cache.get(key);
   if (!info) {
     const saved = loadLookup(key);
     if (saved) {
       info = Promise.resolve(saved.info);
     } else {
-      const lookup = findDish(dish);
+      const lookup = findDish(dish, list, context);
       info = lookup.then(({ info }) => info);
       // Only finished lookups are saved: one with an error is retried next time.
       lookup.then(
@@ -144,7 +166,7 @@ export function lookUpDish(dish: string): Promise<DishInfo | undefined> {
     }
     cache.set(key, info);
   }
-  return info;
+  return await info;
 }
 
 type Lookup = {
@@ -153,19 +175,25 @@ type Lookup = {
   finished: boolean;
 };
 
-async function findDish(dish: string): Promise<Lookup> {
-  // Without the list, e.g. offline the first time, there's still the search.
-  const list = await loadDishList().catch(() => undefined);
+async function findDish(
+  asRead: string,
+  list: DishList | undefined,
+  context: Context,
+): Promise<Lookup> {
+  const dish = localName(list ? correctMisread(list, asRead) : asRead, context);
   const names = [...new Set([dish, withoutFillerWords(dish)])].filter(Boolean);
   for (const name of names) {
-    const listed = list && findListed(list, name);
+    const listed = list && (findInContext(list, name, context) ?? findListed(list, name));
     if (listed) {
       return { info: listed, finished: true };
     }
   }
-  const closest = () => list && findClosest(list, dish);
+  const closest = () => list && fallback(findClosest(list, dish), context);
   try {
-    return { info: (await searchOnline(dish, names)) ?? closest(), finished: true };
+    return {
+      info: (await searchOnline(dish, names, context.kind?.title)) ?? closest(),
+      finished: true,
+    };
   } catch (error) {
     const similar = closest();
     if (!similar) {
@@ -175,14 +203,27 @@ async function findDish(dish: string): Promise<Lookup> {
   }
 }
 
-async function searchOnline(dish: string, names: readonly string[]): Promise<DishInfo | undefined> {
+const BREWERY = /\b(brewer(y|ies)|brewing|distiller(y|ies))\b/i;
+
+async function searchOnline(
+  dish: string,
+  names: readonly string[],
+  kind: string | undefined,
+): Promise<DishInfo | undefined> {
   const language = wikipediaLanguage(dish);
   if (language) {
     return await searchInLanguage(language, dish);
   }
-  const article = await findArticle(dish);
-  if (article) {
+  // "Orion" is many things, but "Orion beer" is only one.
+  const ofKind = kind && !dishKey(dish).includes(dishKey(kind)) ? `${dish} ${kind}` : undefined;
+  const article = (ofKind && (await findArticle(ofKind))) || (await findArticle(dish));
+  // The photo of a brewery is often of a building.
+  if (article && !(ofKind && BREWERY.test(article.title))) {
     return article;
+  }
+  const photo = ofKind && (await searchCommons(ofKind, dish));
+  if (photo || article) {
+    return photo || article;
   }
   for (const name of names) {
     const info = (await searchWikipedia(name)) ?? (await searchCommons(name));
@@ -396,7 +437,12 @@ async function searchInLanguage(language: string, name: string): Promise<DishInf
   return page && info && dishKey(page.title) !== key ? { ...info, similar: true } : info;
 }
 
-async function searchCommons(name: string): Promise<DishInfo | undefined> {
+function describePhoto({ title, categories }: CommonsPage): Result {
+  return { title, text: "", categories: categoryNames(categories) };
+}
+
+/** Searches for photos of `name`, which have to mention `required`, if that's only a part of it. */
+async function searchCommons(name: string, required = name): Promise<DishInfo | undefined> {
   const pages = await searchApi<CommonsPage>(
     "commons.wikimedia.org",
     `${name} food filetype:bitmap`,
@@ -409,8 +455,10 @@ async function searchCommons(name: string): Promise<DishInfo | undefined> {
   );
   const page = mostRelevant(
     name,
-    pages.filter((page) => page.imageinfo?.[0]?.thumburl),
-    ({ title, categories }) => ({ title, text: "", categories: categoryNames(categories) }),
+    pages.filter(
+      (page) => page.imageinfo?.[0]?.thumburl && relevance(required, describePhoto(page)) >= 0.5,
+    ),
+    describePhoto,
   );
   const image = page?.imageinfo?.[0];
   if (!page || !image?.thumburl) {
