@@ -2,7 +2,11 @@
  * Camera features Chrome on Android has but TypeScript's DOM types don't:
  * focus modes, and `ImageCapture` for taking a full-resolution photo.
  */
-type FocusCapabilities = MediaTrackCapabilities & { focusMode?: string[] };
+type FocusCapabilities = MediaTrackCapabilities & {
+  focusMode?: string[];
+  /** In meters. */
+  focusDistance?: { min: number; max: number };
+};
 type FocusConstraints = MediaTrackConstraintSet & { focusMode?: string };
 type FocusSettings = MediaTrackSettings & { focusMode?: string };
 type ImageCaptureConstructor = new (
@@ -93,7 +97,7 @@ function stopStream(stream: MediaStream) {
 }
 
 /**
- * Chrome on Android labels cameras like `camera2 0, facing back`,
+ * Chrome on Android labels cameras like `camera 0, facing back`, or `camera2 0, facing back` in older versions,
  * and the main back camera has the lowest number.
  * Elsewhere (e.g. iPhones), labels differ, so leave the choice to `facingMode`.
  */
@@ -101,7 +105,7 @@ async function findMainBackCamera(): Promise<MediaDeviceInfo | undefined> {
   const devices = await navigator.mediaDevices.enumerateDevices();
   let best: { device: MediaDeviceInfo; number: number } | undefined;
   for (const device of devices) {
-    const match = /^camera2 (\d+), facing back$/.exec(device.label);
+    const match = /^camera2? (\d+), facing back$/.exec(device.label);
     if (device.kind !== "videoinput" || !match) {
       continue;
     }
@@ -113,7 +117,7 @@ async function findMainBackCamera(): Promise<MediaDeviceInfo | undefined> {
   return best?.device;
 }
 
-/** Describes the open camera, e.g. `camera2 0, facing back · 3840×2160 · focus continuous`. */
+/** Describes the open camera, e.g. `camera 0, facing back · 2160×3840 · focus continuous from 15 cm`. */
 export function describeCamera(stream: MediaStream): string {
   const [track] = stream.getVideoTracks();
   if (!track) {
@@ -123,8 +127,21 @@ export function describeCamera(stream: MediaStream): string {
   return [
     track.label || "camera",
     `${settings.width}×${settings.height}`,
-    `focus ${settings.focusMode ?? "unknown"}`,
+    `focus ${settings.focusMode ?? "unknown"}${describeClosestFocus(track)}`,
   ].join(" · ");
+}
+
+/**
+ * How close the lens can focus, if known.
+ * Chrome says the focus is `continuous` even for a lens that can't focus at all, but its closest distance is then 0.
+ */
+function describeClosestFocus(track: MediaStreamTrack): string {
+  const capabilities = track.getCapabilities?.() as FocusCapabilities | undefined;
+  const closest = capabilities?.focusDistance?.min;
+  if (closest === undefined) {
+    return "";
+  }
+  return closest > 0 ? ` from ${Math.round(closest * 100)} cm` : " (fixed lens)";
 }
 
 async function enableAutofocus(track: MediaStreamTrack) {
@@ -141,16 +158,20 @@ async function enableAutofocus(track: MediaStreamTrack) {
 }
 
 /**
- * Takes a full-resolution photo where the browser can (Chrome on Android),
- * which is sharper than a frame of the video; elsewhere, uses the current frame.
+ * Takes a picture at least `minSize` pixels on its longest side, if possible.
+ * It's the current frame of the video if that's big enough, since it's instant.
+ * Otherwise, it's a full-resolution photo where the browser can take one (Chrome on Android),
+ * which is slow, since Chrome restarts the camera for it.
  */
 export async function takePicture(
   stream: MediaStream,
   video: HTMLVideoElement,
+  minSize: number,
 ): Promise<ImageBitmap> {
   const ImageCapture = (window as { ImageCapture?: ImageCaptureConstructor }).ImageCapture;
   const [track] = stream.getVideoTracks();
-  if (ImageCapture && track) {
+  const bigEnough = Math.max(video.videoWidth, video.videoHeight) >= minSize;
+  if (!bigEnough && ImageCapture && track) {
     try {
       return await createImageBitmap(await new ImageCapture(track).takePhoto());
     } catch (error) {

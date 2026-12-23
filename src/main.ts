@@ -202,7 +202,7 @@ capture.addEventListener("click", async () => {
   }
   capture.disabled = true;
   try {
-    const picture = await takePicture(stream, camera);
+    const picture = await takePicture(stream, camera, MAX_FRAME_SIZE);
     freeze(picture, picture.width, picture.height);
     picture.close();
   } finally {
