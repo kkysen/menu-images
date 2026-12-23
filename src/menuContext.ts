@@ -15,6 +15,7 @@ export type Context = {
   kind?: DishInfo | undefined;
   /** Like "Japanese". */
   cuisine?: string | undefined;
+  hasBurgers?: boolean;
 };
 
 /** Headers that say too little for a photo of one to be like what's under it. */
@@ -70,8 +71,11 @@ export function localName(name: string, { cuisine }: Context): string {
 export function findInContext(
   list: DishList,
   name: string,
-  { kind, cuisine }: Context,
+  { kind, cuisine, hasBurgers }: Context,
 ): DishInfo | undefined {
+  if (hasBurgers && dishKey(name) === "doubledouble") {
+    return findListed(list, "Double-Double cheeseburger");
+  }
   const alone = findListed(list, name);
   if (kind && !dishKey(name).includes(dishKey(kind.title))) {
     const combined = `${name} ${kind.title}`;

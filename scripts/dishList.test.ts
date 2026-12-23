@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
+import { dishKey } from "../src/dishKey.ts";
 import { findClosest, findListed, parseDishList } from "../src/dishList.ts";
 
 const list = parseDishList(readFileSync(join(import.meta.dir, "../data/dishes.tsv"), "utf8"));
@@ -60,6 +61,40 @@ test("finds nothing for what isn't like any dish", () => {
   assert.equal(findClosest(list, "Calpico"), undefined);
   assert.equal(findClosest(list, "Sura Tan"), undefined);
   assert.equal(findClosest(list, "Sex on the Beach"), undefined);
+});
+
+test("keeps different dishes apart even when accents or transliterations collide", () => {
+  assert.equal(dishKey("Bœuf"), dishKey("Boeuf"));
+  assert.equal(dishKey("Æbleskiver"), dishKey("Aebleskiver"));
+  assert.equal(findListed(list, "Bò kho")?.title, "Bò kho");
+  assert.equal(findListed(list, "Bo kho")?.title, "Bò kho");
+  assert.equal(findListed(list, "Bò khô")?.title, "jerky");
+  assert.equal(findListed(list, "Bò bún")?.title, "Bò bún");
+  assert.equal(findListed(list, "Bún bò Huế")?.title, "bún bò Huế");
+  assert.equal(findClosest(list, "Bún bì chay")?.title, "rice vermicelli");
+  assert.equal(findClosest(list, "Pork buns")?.title, "bun");
+  assert.equal(findClosest(list, "Nems porc ou poulet")?.title, "chả giò");
+  assert.equal(findListed(list, "Dal Tarka")?.title, "Dal Tadka");
+  assert.equal(findListed(list, "Tadka dal")?.title, "Dal Tadka");
+  assert.equal(findListed(list, "మసాలా దోశ")?.title, "Masala dosa");
+  assert.equal(findListed(list, "పెసరట్టు")?.title, "pesarattu");
+  assert.equal(findListed(list, "มัสมั่น")?.title, "massaman curry");
+});
+
+test("prefers the main dish over a sauce, a flavor, or a different filling", () => {
+  for (const name of ["Pepper Fish", "Mandarin Fish", "Fish in Pickle Sauce"]) {
+    assert.equal(findClosest(list, name)?.title, "fish as food");
+  }
+  assert.equal(findListed(list, "Sweet & Sour Fish")?.title, "Sweet and sour fish");
+  assert.equal(findListed(list, "Finger Fish")?.title, "fish finger");
+  assert.equal(findListed(list, "Chilli Paneer")?.title, "Paneer Chilli");
+  assert.equal(findListed(list, "Fish Tikka")?.title, "Fish tikka");
+  assert.equal(findListed(list, "Paneer Tikka")?.title, "paneer tikka");
+  const photos = ["Veg Fried Rice", "Chicken Fried Rice", "Egg Fried Rice"].map(
+    (name) => findListed(list, name)?.imageUrl,
+  );
+  assert.ok(photos.every(Boolean));
+  assert.equal(new Set(photos).size, 3);
 });
 
 test("doesn't have what nobody wants to see on a menu", () => {

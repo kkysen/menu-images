@@ -1,0 +1,89 @@
+[
+  {
+    "id": "fish-tikka",
+    "name": "Fish tikka",
+    "aliases": ["Tandoori fish tikka"],
+    "summary": "Pieces of seasoned fish cooked on skewers.",
+    "source": "https://commons.wikimedia.org/wiki/File:Fish_Tikka.JPG",
+    "author": "Miansari66",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  {
+    "id": "double-cheeseburger",
+    "name": "Double-Double cheeseburger",
+    "aliases": ["Double cheeseburger"],
+    "summary": "Two beef patties and two slices of cheese in a toasted bun.",
+    "source": "https://commons.wikimedia.org/wiki/File:Double-Double_cheeseburger.jpg",
+    "author": "RightCowLeftCoast",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "veg-fried-rice",
+    "name": "Vegetable fried rice",
+    "aliases": ["Veg fried rice"],
+    "summary": "Rice stir-fried with chopped vegetables.",
+    "source": "https://commons.wikimedia.org/wiki/File:Kerala_vegetable_fried_rice.jpg",
+    "author": "Ganesh Mohan T",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "egg-fried-rice",
+    "name": "Egg fried rice",
+    "summary": "Stir-fried rice tossed with egg and vegetables.",
+    "source": "https://commons.wikimedia.org/wiki/File:Egg_FriedRice-Home-AndhraPradesh-003.jpg",
+    "author": "M N Swarna",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "chicken-fried-rice",
+    "name": "Chicken fried rice",
+    "summary": "Stir-fried rice with pieces of chicken.",
+    "source": "https://commons.wikimedia.org/wiki/File:Chicken_fried_rice.jpg",
+    "author": "Varaprasad Sidam",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "hakka-noodles",
+    "name": "Hakka noodles",
+    "aliases": ["Vegetable Hakka noodles", "Veg Hakka noodles"],
+    "summary": "Noodles tossed over high heat with sliced vegetables.",
+    "source": "https://commons.wikimedia.org/wiki/File:Vegetable_Hakka_Noodles.jpg",
+    "author": "Sannidhishetty",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  {
+    "id": "bo-bun",
+    "name": "Bò bún",
+    "aliases": ["Bún bò Nam Bộ"],
+    "summary": "A Vietnamese salad of rice noodles, beef, and vegetables.",
+    "source": "https://commons.wikimedia.org/wiki/File:Bun_Bo_Nam_Bo.jpg",
+    "author": "fabulousfabs",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "id": "bo-kho",
+    "name": "Bò kho",
+    "summary": "Vietnamese beef stew, often served with bread or noodles.",
+    "source": "https://commons.wikimedia.org/wiki/File:Bo_Kho.jpg",
+    "author": "Jason Hutchens",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "id": "sweet-sour-fish",
+    "name": "Sweet and sour fish",
+    "aliases": ["Sweet & sour fish"],
+    "summary": "Pieces of fish served in a sweet and tangy sauce.",
+    "source": "https://commons.wikimedia.org/wiki/File:%E7%B3%96%E9%86%8B%E9%B1%BC%E7%89%87%E9%A5%AD_Sweet_and_Sour_Fish_on_rice_-_Hongyun_Chinese_Restaurant_AUD8.50_(3450251342).jpg",
+    "author": "Alpha",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/"
+  }
+]

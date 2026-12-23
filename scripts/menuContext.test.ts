@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "bun:test";
 import { correctMisread, findClosest, findListed, parseDishList } from "../src/dishList.ts";
+import { matchMenu } from "../src/matches.ts";
 import {
   type Context,
   fallback,
@@ -91,4 +92,19 @@ test("corrects words with letters that look alike", () => {
   assert.equal(correctMisread(list, "Extra Noodie"), "Extra noodle");
   assert.equal(correctMisread(list, "Calpico"), "Calpico");
   assert.equal(correctMisread(list, "Pad Thai"), "Pad Thai");
+});
+
+test("distinguishes restaurant shorthand from unrelated foods", () => {
+  const line = { text: "", confidence: 1, box: { left: 0, top: 0, width: 1, height: 1 }, size: 1 };
+  const order = (...names: string[]) =>
+    matchMenu(
+      names.map((name) => ({ name, line })),
+      list,
+    );
+  assert.equal(
+    order("Double-Double", "Cheeseburger")[0]?.info?.title,
+    "Double-Double cheeseburger",
+  );
+  assert.notEqual(order("Double-Double", "Coffee")[0]?.info?.title, "Double-Double cheeseburger");
+  assert.equal(order("Maxi Bo Bun")[0]?.info?.title, "Bò bún");
 });

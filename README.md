@@ -28,6 +28,8 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
    `src/matchWorker.ts` looks them up in the list of dishes in a worker, so the page never freezes,
    and what it finds is shown while `src/images.ts` searches online for something better.
    `data/photos.json` has 24 photos that come with the app, with their authors and licenses.
+   `data/menuPhotos.json` adds nine credited photos for dishes with ambiguous or missing catalog entries.
+   These JPEGs load from the same site and stay cached after their first use.
    `data/dishes.tsv` has about 23,000 foods and drinks with their names in every language, from Wikidata,
    so most are found without searching.
    For the rest, it searches Wikipedia, in the menu's language, and Wikimedia Commons,
@@ -90,9 +92,13 @@ The tests serve `dist/` under a subpath on loopback and block external photo req
 
 The benchmark reports how long it took to show the dishes, main-thread stalls, and the readers requested.
 It saves OCR output and the names shown in the gallery in `.scratch/benchmark/`.
-Generated menus require exact names.
-On the six real menus, `src/dishKey.ts` ignores differences such as accents, spaces, and capitalization.
-These counts measure recall on selected names.
+Generated menus require exact spelling to count a name.
+On the six real menus, `src/dishKey.ts` ignores differences such as accents, ligatures, spaces, and capitalization.
+These counts measure recall on selected names and say nothing about extra cards.
+The benchmark also opens each selected card and checks the photo title against the manifest,
+including whether an approximate match is identified as similar.
+This measures the local catalog's selections.
+External image requests are blocked, so the check cannot tell whether a remote image still loads or depicts the restaurant's version.
 The back cover of the Kebabi menu also checks for false positives on a blank page.
 
 ## Retraining the optional script classifier

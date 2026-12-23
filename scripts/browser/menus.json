@@ -5,19 +5,19 @@
     "minimum": 13,
     "url": "https://upload.wikimedia.org/wikipedia/commons/6/6f/In-N-Out_Menu.jpg",
     "dishes": [
-      "Double-Double",
-      "Cheeseburger",
-      "Hamburger",
-      "French Fries",
-      "Coke",
-      "Root Beer",
-      "Dr Pepper",
-      "Seven-Up",
-      "Lemonade",
-      "Iced Tea",
-      "Shakes",
-      "Milk",
-      "Coffee"
+      { "name": "Double-Double", "photo": "Double-Double cheeseburger" },
+      { "name": "Cheeseburger", "photo": "cheeseburger" },
+      { "name": "Hamburger", "photo": "hamburger" },
+      { "name": "French Fries", "photo": "fries" },
+      { "name": "Coke", "photo": "Coca-Cola" },
+      { "name": "Root Beer", "photo": "root beer" },
+      { "name": "Dr Pepper", "photo": "Dr Pepper" },
+      { "name": "Seven-Up", "photo": "7 Up" },
+      { "name": "Lemonade", "photo": "lemonade" },
+      { "name": "Iced Tea", "photo": "iced tea" },
+      { "name": "Shakes", "photo": "milkshake" },
+      { "name": "Milk", "photo": "milk" },
+      { "name": "Coffee", "photo": "coffee" }
     ]
   },
   {
@@ -26,18 +26,18 @@
     "minimum": 12,
     "url": "https://upload.wikimedia.org/wikipedia/commons/d/d2/Kebabi_Menu_-_DPLA_-_ac2a1f3699e8706ca8ff2982a21fb318_%28page_2%29.jpg",
     "dishes": [
-      "Pakoras",
-      "Samosas",
-      "Kathi Kebab",
-      "Roti",
-      "Naan",
-      "Keema Naan",
-      "Dal Makhani",
-      "Sukhe Aloo",
-      "Garden Salad",
-      "Murgh Tandoori",
-      "Fish Tikka",
-      "Seekh Kebab"
+      { "name": "Pakoras", "photo": "pakora" },
+      { "name": "Samosas", "photo": "Samosa" },
+      { "name": "Kathi Kebab", "photo": "kebab", "similar": true },
+      { "name": "Roti", "photo": "roti" },
+      { "name": "Naan", "photo": "naan" },
+      { "name": "Keema Naan", "photo": "naan", "similar": true },
+      { "name": "Dal Makhani", "photo": "Dal makhani" },
+      { "name": "Sukhe Aloo", "photo": "potato curry", "similar": true },
+      { "name": "Garden Salad", "photo": "garden salad" },
+      { "name": "Murgh Tandoori", "photo": "tandoori chicken" },
+      { "name": "Fish Tikka", "photo": "Fish tikka" },
+      { "name": "Seekh Kebab", "photo": "seekh kebab" }
     ]
   },
   {
@@ -46,18 +46,18 @@
     "minimum": 12,
     "url": "https://upload.wikimedia.org/wikipedia/commons/d/de/Carlos_Menu.jpg",
     "dishes": [
-      "Masala Dosa",
-      "Onion Dosa",
-      "Cheese Dosa",
-      "Egg Dosa",
-      "Dal Tarka",
-      "Dal Makhani",
-      "Channa Masala",
-      "Paneer Masala",
-      "Paneer Butter Masala",
-      "Chicken Curry",
-      "Veg Fried Rice",
-      "Egg Fried Rice"
+      { "name": "Masala Dosa", "photo": "Masala dosa" },
+      { "name": "Onion Dosa", "photo": "dosa", "similar": true },
+      { "name": "Cheese Dosa", "photo": "dosa", "similar": true },
+      { "name": "Egg Dosa", "photo": "dosa", "similar": true },
+      { "name": "Dal Tarka", "photo": "Dal Tadka" },
+      { "name": "Dal Makhani", "photo": "Dal makhani" },
+      { "name": "Channa Masala", "photo": "chana masala" },
+      { "name": "Paneer Masala", "photo": "paneer tikka masala", "similar": true },
+      { "name": "Paneer Butter Masala", "photo": "Paneer makhani" },
+      { "name": "Chicken Curry", "photo": "chicken curry" },
+      { "name": "Veg Fried Rice", "photo": "Vegetable fried rice" },
+      { "name": "Egg Fried Rice", "photo": "Egg fried rice" }
     ]
   },
   {
@@ -66,18 +66,18 @@
     "minimum": 12,
     "url": "https://upload.wikimedia.org/wikipedia/commons/b/ba/Menu_of_Indo-chinese_cuisine.jpg",
     "dishes": [
-      "Tomato Soup",
-      "Egg Drop Soup",
-      "Vegetable Spring Rolls",
-      "Green Salad",
-      "Chilli Paneer",
-      "Chicken 65",
-      "Lemon Chicken",
-      "Fried Fish",
-      "Hakka Noodle",
-      "Prawn Chips",
-      "Chicken Fried Rice",
-      "Orange Juice"
+      { "name": "Tomato Soup", "photo": "tomato soup" },
+      { "name": "Egg Drop Soup", "photo": "egg drop soup" },
+      { "name": "Vegetable Spring Rolls", "photo": "spring roll", "similar": true },
+      { "name": "Green Salad", "photo": "garden salad" },
+      { "name": "Chilli Paneer", "photo": "Paneer Chilli" },
+      { "name": "Chicken 65", "photo": "Chicken 65" },
+      { "name": "Lemon Chicken", "photo": "lemon chicken" },
+      { "name": "Fried Fish", "photo": "fried fish" },
+      { "name": "Hakka Noodle", "photo": "Hakka noodles" },
+      { "name": "Prawn Chips", "photo": "prawn cracker" },
+      { "name": "Chicken Fried Rice", "photo": "Chicken fried rice" },
+      { "name": "Orange Juice", "photo": "orange juice" }
     ]
   },
   {
@@ -86,27 +86,27 @@
     "minimum": 9,
     "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Menu_du_jour_d%27un_restaurant_asiatique_lyonnais_en_2017.jpg",
     "dishes": [
-      "Nems porc ou poulet",
-      "Beignets aux crevettes",
-      "Salade Rizpai",
-      "Bi cuon",
-      "Bò Bún",
-      "Maxi Bò Bún",
-      "Poulet croustillant",
-      "Bún bi chay",
-      "Bò kho"
+      { "name": "Nems porc ou poulet", "photo": "chả giò", "similar": true },
+      { "name": "Beignets aux crevettes", "photo": "fried shrimp", "similar": true },
+      { "name": "Salade Rizpai", "photo": "salad", "similar": true },
+      { "name": "Bi cuon", "photo": "Bì cuốn" },
+      { "name": "Bò Bún", "photo": "Bò bún" },
+      { "name": "Maxi Bò Bún", "photo": "Bò bún" },
+      { "name": "Poulet croustillant", "photo": "fried chicken", "similar": true },
+      { "name": "Bún bi chay", "photo": "rice vermicelli", "similar": true },
+      { "name": "Bò kho", "photo": "Bò kho" }
     ]
   },
   {
     "file": "canard.jpg",
     "sha256": "2c764bab23ac0dbfe5d1d4f82cacf10a8d8ab3b640272c511bc0448bb4ecd084",
-    "minimum": 3,
+    "minimum": 4,
     "url": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Le_Canard_press%C3%A9_%28restaurant%29_-_menu_de_restaurant.jpg",
     "dishes": [
-      "Dorade royale meunière",
-      "Brochettes d’onglet de bœuf",
-      "Gambas flambées à l’anis",
-      "Burger Steak"
+      { "name": "Dorade royale meunière", "photo": "sole meunière", "similar": true },
+      { "name": "Brochettes d’onglet de bœuf", "photo": "skewer", "similar": true },
+      { "name": "Gambas flambées à l’anis", "photo": "shrimp and prawn as food", "similar": true },
+      { "name": "Burger Steak", "photo": "Hamburg steak", "similar": true }
     ]
   },
   {

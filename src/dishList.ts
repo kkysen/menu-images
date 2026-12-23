@@ -1,4 +1,5 @@
-import { dishKey, dishWords } from "./dishKey";
+import { dishKey, dishWords, expandLigatures } from "./dishKey";
+import { menuPhoto } from "./photoCatalog";
 
 /** A picture and short description for a dish. */
 export type DishInfo = {
@@ -82,11 +83,14 @@ export function parseDishList(text: string): DishList {
       }
     }
     let isEnglish = true;
-    for (const key of keys) {
-      if (!key) {
+    for (const raw of keys) {
+      if (!raw) {
         isEnglish = false;
         continue;
       }
+      const key = expandLigatures(raw);
+      // Folding a ligature can merge aliases that were separate when the catalog was made.
+      if (names.has(key)) continue;
       names.set(key, dish);
       if (isEnglish) {
         english.add(key);
@@ -178,11 +182,51 @@ const MENU_NAMES = new Map([
   ["prawnchip", "prawncracker"],
   ["murghtandoori", "tandoorimurgh"],
   ["chillychicken", "chillichicken"],
+  ["chilichicken", "chillichicken"],
+  ["sweetsourchicken", "sweetandsourchicken"],
+  ["chillipaneer", "paneerchilli"],
+  ["chilipaneer", "paneerchilli"],
+  ["chillypaneer", "paneerchilli"],
+  ["chickenbuttermasala", "butterchicken"],
+  ["daltarka", "daltadka"],
+  ["tarkadal", "daltadka"],
+  ["tadkadal", "daltadka"],
+  ["fingerfish", "fishfinger"],
+  ["nem", "chagio"],
+  ["plainyogurt", "yogurt"],
+  ["มัสมั่น", "massamancurry"],
+  ["మసాలాదోశ", "masaladosa"],
+  ["పెసరట్టు", "pesarattu"],
 ]);
+
+/** A useful visual reference when the exact preparation is missing from the catalog.
+ * Keep the original query for online search and label every one as similar.
+ */
+const RELATED = new Map([
+  ["paneermasala", "paneertikkamasala"],
+  ["sukhealoo", "potatocurry"],
+  ["sukhialoo", "potatocurry"],
+  ["beignetauxcrevette", "friedshrimp"],
+  ["pouletcroustillant", "friedchicken"],
+  ["gamba", "shrimpasfood"],
+  ["salade", "salad"],
+  ["meuniere", "solemeuniere"],
+  ["burgersteak", "hamburgsteak"],
+  ["hamburgersteak", "hamburgsteak"],
+]);
+
+function relatedKey(part: string, name: string): string | undefined {
+  // Preserve the distinction between Vietnamese rice noodles and bread.
+  if (part === "bun" && /bún/iu.test(name.normalize("NFC"))) return "ricevermicelli";
+  return RELATED.get(part);
+}
 
 /** Finds the dish with exactly this name, apart from accents, spaces, and plurals. */
 export function findListed({ names }: DishList, name: string): DishInfo | undefined {
   const key = dishKey(name);
+  const photo = menuPhoto(name, key);
+  if (photo) return photo;
+  if (relatedKey(key, name)) return undefined;
   const dish = names.get(MENU_NAMES.get(key) ?? key);
   return dish && dishInfo(dish);
 }
@@ -209,7 +253,11 @@ function findSimilar(
         continue;
       }
       const part = words.slice(start, start + count).join("");
-      const dish = names.get(part);
+      const photo = menuPhoto(name, part);
+      if (photo) return { ...photo, similar: true };
+      const alias = relatedKey(part, name) ?? MENU_NAMES.get(part);
+      const dish = names.get(alias ?? part);
+      if (dish && alias) return { ...dishInfo(dish), similar: true };
       const known = english.has(part)
         ? !SHAPES.has(part)
         : // Several words together are rarely another language's name by chance: "Chu-Hi" is chuhai.
@@ -273,10 +321,13 @@ function isOneLetterOff(a: string, b: string): boolean {
 function findSimilarWithNote(dishes: DishList, name: string): DishInfo | undefined {
   const [, main = name, note] = name.match(/^(.*?)\s*[(（](.*?)[)）]?$/u) ?? [];
   // On a menu "with" usually introduces toppings or a side, as in "Bagel with Cream Cheese".
-  const beforeSauce = main.split(/\s+(?:with|w\/|al|alla|alle|au|aux|con|avec)\s+/i, 1)[0];
+  const beforeSauce = main.split(/\s+(?:with|w\/|al|alla|alle|au|aux|con|avec|in)\s+/i, 1)[0];
+  const whole = relatedKey(dishKey(main), main);
+  const related = whole && dishes.names.get(whole);
+  if (related) return { ...dishInfo(related), similar: true };
   if (beforeSauce && beforeSauce !== main) {
     const dish = findSimilar(dishes, beforeSauce, true);
-    if (dish && !dish.isIngredient) {
+    if (dish && (!dish.isIngredient || /\b(fish|chicken|prawns?|shrimp)\b/i.test(beforeSauce))) {
       return dish;
     }
   }

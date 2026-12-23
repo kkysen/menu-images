@@ -53,7 +53,7 @@ export default defineConfig({
           // `src/images.ts` saves its own lookups, so only the photos themselves are cached here.
           // A thumbnail's URL never shows a different photo, so the cached one is always right.
           {
-            urlPattern: /^https:\/\/(upload|thumb)\.wikimedia\.org\//,
+            urlPattern: /^https:\/\/(upload|thumb)\.wikimedia\.org\/|\/images\/dishes\/[^/]+\.jpg$/,
             handler: "CacheFirst",
             options: {
               cacheName: "dish-photos",

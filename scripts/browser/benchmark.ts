@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import type { Page } from "playwright";
 import { dishKey } from "../../src/dishKey.ts";
 import { blockRemote, testApp } from "./app.ts";
 import { languages } from "./languages.ts";
@@ -11,7 +12,15 @@ const args = process.argv.slice(2);
 const withoutHints = args.includes("--without-hints");
 const requested = new Set(args.filter((arg) => arg !== "--download" && arg !== "--without-hints"));
 
-type Menu = { id: string; image: string; minimum: number; dishes: string[]; generated: boolean };
+type Subject = { name: string; photo: string; similar?: boolean };
+type Menu = {
+  id: string;
+  image: string;
+  minimum: number;
+  dishes: string[];
+  generated: boolean;
+  subjects?: Subject[];
+};
 
 async function getPhoto({ file, url, sha256 }: (typeof photos)[number]) {
   const path = join(".scratch/menu-samples", file);
@@ -38,7 +47,14 @@ async function menusToScan() {
   for (const photo of photos) {
     const id = photo.file.replace(/\.jpg$/, "");
     if (include(id, "photos")) {
-      menus.push({ ...photo, id, image: await getPhoto(photo), generated: false });
+      menus.push({
+        id,
+        image: await getPhoto(photo),
+        dishes: photo.dishes.map(({ name }) => name),
+        minimum: photo.minimum,
+        subjects: photo.dishes,
+        generated: false,
+      });
     }
   }
   for (const [id, sample] of Object.entries(languages)) {
@@ -58,6 +74,39 @@ async function menusToScan() {
     );
   }
   return menus;
+}
+
+/** Read the title and the qualification shown in the actual dialog.
+ * Do this after timing the scan, without downloading the remote images.
+ */
+async function inspectSubjects(page: Page, targets: Subject[], names: string[]) {
+  const indices = targets.map(({ name }) =>
+    names.findIndex((other) => dishKey(other) === dishKey(name)),
+  );
+  await page.waitForFunction(() => !document.querySelector("#dish-list .loading"));
+  const shown = await page.evaluate((indices) => {
+    const buttons = document.querySelectorAll<HTMLButtonElement>("#dish-list .open-dish");
+    return indices.map((index) => {
+      const button = buttons[index];
+      if (!button) return null;
+      button.click();
+      const dialog = document.querySelector<HTMLDialogElement>("#details");
+      const available = !document.querySelector<HTMLButtonElement>("#save-detail")?.disabled;
+      const photo = available
+        ? document.querySelector<HTMLImageElement>("#details-image")?.alt
+        : "";
+      const similar = document
+        .querySelector("#details-match")
+        ?.textContent?.includes("Similar to ");
+      dialog?.close();
+      return { photo, similar };
+    });
+  }, indices);
+  return targets.map(({ name, photo, similar }, i) => ({
+    name,
+    selected: shown[i],
+    correct: photo === shown[i]?.photo && !!similar === !!shown[i]?.similar,
+  }));
 }
 
 const menus = await menusToScan();
@@ -89,7 +138,9 @@ await testApp(async (browser, url) => {
   const failures: string[] = [];
   let found = 0;
   let total = 0;
-  for (const { id, image, dishes, minimum, generated } of menus) {
+  let direct = 0;
+  let related = 0;
+  for (const { id, image, dishes, minimum, generated, subjects } of menus) {
     models.length = 0;
     // Forget each menu's script so one successful scan can't mask an Auto regression on the next.
     await page.evaluate(() => {
@@ -136,6 +187,12 @@ await testApp(async (browser, url) => {
       total += dishes.length;
     }
     if (hits < minimum || (!dishes.length && data.names.length)) failures.push(id);
+    const photos = subjects?.length ? await inspectSubjects(page, subjects, data.names) : [];
+    for (const { name, selected, correct } of photos) {
+      if (!correct) failures.push(`${id}: ${name} chose ${selected?.photo || "no photo"}`);
+      else if (selected?.similar) related++;
+      else direct++;
+    }
     const extra = models.filter((reader) => reader !== "latin");
     if (!withoutHints && extra.length > (generated && id !== "french" ? 1 : 0)) {
       failures.push(`${id} loaded unnecessary readers: ${extra.join(", ")}`);
@@ -146,11 +203,14 @@ await testApp(async (browser, url) => {
     );
     await Bun.write(
       join(output, id + ".json"),
-      JSON.stringify({ ...data, ms, models, missing }, null, 2),
+      JSON.stringify({ ...data, ms, models, missing, photos }, null, 2),
     );
     await page.locator("#new-scan").click();
   }
-  if (total) console.log(`Selected names on photos: ${found}/${total}`);
+  if (total) {
+    console.log(`Selected names on photos: ${found}/${total}`);
+    console.log(`Expected photo subjects: ${direct} direct, ${related} similar, out of ${total}`);
+  }
   if (withoutHints) assert(skippedHints, "Choose a menu that needs a second reader");
   assert.deepEqual(errors, []);
   assert.deepEqual(failures, [], "Regressions in menu recognition");

@@ -36,6 +36,7 @@ const FILLER_WORDS = new Set([
   "style",
   "extra",
   "mega",
+  "maxi",
   "hot",
   "cold",
   "iced",
@@ -64,13 +65,14 @@ export type Match = {
 
 export function matchMenu(menu: readonly Dish[], list?: DishList): Match[] {
   const cuisine = list && findCuisine(list, menu);
+  const hasBurgers = menu.some(({ name }) => /\b(?:hamburger|cheeseburger|burger)s?\b/i.test(name));
   const sections = new Map<string, DishInfo | undefined>();
   return menu.map(({ name, section }) => {
     if (list && section && !sections.has(section)) {
       sections.set(section, findSectionKind(list, section));
     }
     const kind = section ? sections.get(section) : undefined;
-    const context: Context = { kind, cuisine };
+    const context: Context = { kind, cuisine, hasBurgers };
     const query = localName(list ? correctMisread(list, name) : name, context);
     const names = [...new Set([query, withoutFillerWords(query)])].filter(Boolean);
     const info = list && localMatch(names, list, context);
