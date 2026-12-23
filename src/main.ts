@@ -4,6 +4,7 @@ import { describeCamera, openCamera, takePicture } from "./camera";
 import { type Dish, findDishes } from "./dishes";
 import { reduceFlicker } from "./flicker";
 import { type DishInfo, deleteOldLookups, lookUpDish } from "./images";
+import { makeDraggable } from "./sheet";
 import { offerUpdates } from "./update";
 import { showVersion } from "./version";
 
@@ -25,6 +26,8 @@ const frame = element<HTMLCanvasElement>("frame");
 const overlay = element<HTMLDivElement>("overlay");
 const status = element<HTMLParagraphElement>("status");
 const results = element<HTMLElement>("results");
+const resultsHandle = element<HTMLButtonElement>("results-handle");
+const raiseResults = makeDraggable(results, resultsHandle);
 const dishList = element<HTMLUListElement>("dish-list");
 const capture = element<HTMLButtonElement>("capture");
 const retake = element<HTMLButtonElement>("retake");
@@ -125,6 +128,8 @@ async function scan() {
     return;
   }
   setStatus(`Found ${dishes.length} dishes. ${timing}`);
+  resultsHandle.textContent = `${dishes.length} dishes`;
+  raiseResults();
   results.hidden = false;
   for (const dish of dishes) {
     showDish(dish, id);
