@@ -186,13 +186,16 @@ function claim(language: keyof Names, texts: (dish: Item) => readonly (string | 
 }
 
 claim("english", ({ title }) => [title]);
+claim("english", ({ article }) => [article?.replace(/ \(.*\)$/, "")]);
 claim("english", ({ englishAliases }) => englishAliases);
 claim("other", ({ names }) => names);
 claim("other", ({ aliases }) => aliases);
 
 const lines = dishes.flatMap(({ id, photo, links, title, description, article, names }) => {
   const { english, other } = namesOf.get(id) ?? { english: [], other: [] };
-  const name = title ?? names[0];
+  // Brands often only have a name that's for all languages, which isn't marked as English.
+  const latin = names.find((text) => /^[\p{Script=Latin}\P{L}]+$/u.test(text));
+  const name = title ?? article ?? latin ?? names[0];
   if (!name || english.length + other.length === 0) {
     return [];
   }

@@ -66,6 +66,9 @@ export function parseDishList(text: string): DishList {
   return { names, english };
 }
 
+/** Shorter names than this have to be the dish's main one, like "pho": "tan" is also a name for ayran. */
+const MIN_OTHER_NAME = 4;
+
 /** Words that are only what a dish looks like, so that nothing similar has to do with it. */
 const SHAPES = new Set([
   "roll",
@@ -76,6 +79,7 @@ const SHAPES = new Set([
   "combo",
   "wrap",
   "special",
+  "extra",
   "food",
   "dish",
 ]);
@@ -91,16 +95,23 @@ export function findListed({ names }: DishList, name: string): DishInfo | undefi
  * It's the longest part of `name` that's a dish, and of two as long, the later one:
  * "Shrimp Tempura" is a kind of tempura.
  */
-function findSimilar({ names, english }: DishList, name: string): DishInfo | undefined {
+function findSimilar(
+  { names, english }: DishList,
+  name: string,
+  onlyAtEnd = false,
+): DishInfo | undefined {
   const words = dishWords(name).flatMap(splitUnspaced);
   for (let count = words.length; count > 0; count--) {
-    for (let start = words.length - count; start >= 0; start--) {
+    const last = words.length - count;
+    for (let start = last; start >= (onlyAtEnd ? last : 0); start--) {
       const part = words.slice(start, start + count).join("");
       const dish = names.get(part);
       const known = english.has(part)
         ? !SHAPES.has(part)
         : !/^[\p{Script=Latin}\p{N}]+$/u.test(part);
-      const longEnough = part.length >= (isUnspaced(part) ? 2 : MIN_PART);
+      const longEnough =
+        part.length >= (isUnspaced(part) ? 2 : MIN_PART) &&
+        (part.length >= MIN_OTHER_NAME || isUnspaced(part) || part === dishKey(dish?.title ?? ""));
       if (dish && known && longEnough && dish.links >= MIN_LINKS) {
         return { ...dishInfo(dish), similar: true };
       }
@@ -112,11 +123,16 @@ function findSimilar({ names, english }: DishList, name: string): DishInfo | und
 /** Names shorter than this are too often one letter away from another dish. */
 const MIN_MISREAD = 6;
 const MIN_MISREAD_UNSPACED = 3;
+/** Rarely misread, so one letter off is another word: Calpico is a drink, not "salpico". */
+const RARELY_MISREAD = /^[\p{Script=Latin}\p{N}]+$/u;
 
 /** Finds the best known dish whose name is one letter off, for when the text was misread. */
 function findMisread({ names }: DishList, name: string): DishInfo | undefined {
   const key = dishKey(name);
-  if (key.length < (isUnspaced(key) ? MIN_MISREAD_UNSPACED : MIN_MISREAD)) {
+  if (
+    RARELY_MISREAD.test(key) ||
+    key.length < (isUnspaced(key) ? MIN_MISREAD_UNSPACED : MIN_MISREAD)
+  ) {
     return undefined;
   }
   let best: ListedDish | undefined;
@@ -145,13 +161,25 @@ function isOneLetterOff(a: string, b: string): boolean {
   return Math.max(a.length, b.length) - start - end <= 1;
 }
 
+/**
+ * Finds a similar dish for a name with a note, which may say more than a name like "Cilantro Bomb (Tom Yum Ramen)",
+ * but not more than one that ends with a dish, like "Vegetable Ramen (Shoyu or Miso)".
+ */
+function findSimilarWithNote(dishes: DishList, name: string): DishInfo | undefined {
+  const [, main = name, note] = name.match(/^(.*?)\s*[(（](.*?)[)）]?$/u) ?? [];
+  return (
+    findSimilar(dishes, main, true) ??
+    (note ? findSimilar(dishes, note) : undefined) ??
+    findSimilar(dishes, main)
+  );
+}
+
 /** Finds the most similar dish, for when nothing has exactly this name. */
 export function findClosest(dishes: DishList, name: string): DishInfo | undefined {
-  // Without spaces, one wrong letter also changes what the parts are. With them, words are better:
-  // "hot sake" is sake, not a "hotcake".
+  // Without spaces, one wrong letter also changes what the parts are. With them, words are better.
   return isUnspaced(name)
     ? (findMisread(dishes, name) ?? findSimilar(dishes, name))
-    : (findSimilar(dishes, name) ?? findMisread(dishes, name));
+    : (findSimilarWithNote(dishes, name) ?? findMisread(dishes, name));
 }
 
 /** Whether `text` is in a script without spaces between words. */

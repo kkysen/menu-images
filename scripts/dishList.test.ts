@@ -31,6 +31,8 @@ test("finds what a dish that isn't in the list is a kind of", () => {
     ["Pho Tai", "pho"],
     ["Pork Buns", "bun"],
     ["Hot Sake", "sake"],
+    ["Vegetable Ramen (Shoyu or Miso)", "ramen"],
+    ["Cilantro Bomb (Tom Yum Ramen)", "tom yum"],
     ["とんかつ定食", "tonkatsu"],
     // Misread by one letter.
     ["비빙밥", "bibimbap"],
@@ -44,6 +46,8 @@ test("finds what a dish that isn't in the list is a kind of", () => {
 
 test("finds nothing for what isn't like any dish", () => {
   assert.equal(findClosest(list, "Dragon Roll"), undefined);
+  assert.equal(findClosest(list, "Calpico"), undefined);
+  assert.equal(findClosest(list, "Sura Tan"), undefined);
   assert.equal(findClosest(list, "Sex on the Beach"), undefined);
 });
 

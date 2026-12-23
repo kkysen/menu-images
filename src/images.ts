@@ -47,6 +47,15 @@ const FILLER_WORDS = new Set([
   "sunday",
   "daily",
   "style",
+  "extra",
+  "hot",
+  "cold",
+  "iced",
+  "bottle",
+  "bottled",
+  "can",
+  "draft",
+  "assorted",
 ]);
 
 /** Lookups in progress or done since the app opened, so a dish is never looked up twice at once. */
@@ -65,8 +74,8 @@ const FOUND_TTL_MS = 90 * DAY_MS;
 const MISSING_TTL_MS = 7 * DAY_MS;
 
 /** Change this when the search changes, so that what the old one found isn't shown anymore. */
-const STORAGE_PREFIX = "dish3:";
-const OLD_STORAGE_PREFIXES = ["dish:", "dish2:"];
+const STORAGE_PREFIX = "dish4:";
+const OLD_STORAGE_PREFIXES = ["dish:", "dish2:", "dish3:"];
 
 function storageKey(key: string): string {
   return STORAGE_PREFIX + key;

@@ -65,6 +65,13 @@ test("prefers the result that mentions more of the dish", () => {
   );
 });
 
+test("shows drinks that are also companies, but not other companies", () => {
+  const calpis = result("Calpis", "", "Drink companies of Japan", "Japanese drink brands");
+  assert.equal(isAboutDish("Calpis", calpis), true);
+  const brewer = result("Sapporo Breweries", "", "Beer companies of Japan");
+  assert.equal(isAboutDish("Sapporo", brewer), false);
+});
+
 test("ignores restaurants", () => {
   const chain = result("Gyoza no Ohsho", "", "Japanese cuisine", "Restaurant chains in Japan");
   assert.equal(isAboutDish("Gyoza", chain), false);

@@ -19,7 +19,11 @@ const FOOD =
 
 /** Things about food that aren't food. */
 const NOT_A_DISH =
-  /restaurant chains|restaurants (in|of|established)|companies|films|albums|songs|novels|musical groups|disambiguation|^lists? of/i;
+  /restaurant chains|museums|people\b|births|deaths|businesspeople|founders|chefs|restaurants (in|of|established)|films|albums|songs|novels|musical groups|disambiguation|^lists? of/i;
+
+/** Companies aren't food either, unless the article is also about what they make, like Calpis. */
+const COMPANY = /companies/i;
+const BRAND = /brands\b/i;
 
 /** Words that don't say which dish it is, so finding them doesn't mean a result is about it. */
 const GENERIC_WORDS = new Set(
@@ -52,6 +56,8 @@ export function isSafeFood({ title, text, categories }: Result): boolean {
   return (
     ![title, text, ...categories].some((part) => UNSAFE.test(part)) &&
     ![title, ...categories].some((part) => NOT_A_DISH.test(part)) &&
+    (!categories.some((category) => COMPANY.test(category)) ||
+      categories.some((category) => BRAND.test(category))) &&
     categories.some((category) => FOOD.test(category))
   );
 }
