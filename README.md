@@ -63,5 +63,4 @@ CI runs the checks and deploys `main` to GitHub Pages.
 
 ## Plans
 
-- Live mode: scan continuously instead of on tap, like Translate.
-- A real image search API behind a small server, if Wikipedia and Commons miss too many dishes.
+See [`PLAN.md`](PLAN.md).
