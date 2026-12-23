@@ -77,12 +77,20 @@ function freeze(source: CanvasImageSource, width: number, height: number) {
   retake.hidden = false;
 }
 
+/** Waits until the page has been drawn with the changes made so far. */
+async function nextPaint() {
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  await new Promise((resolve) => setTimeout(resolve));
+}
+
 async function scan() {
   const id = ++scanId;
   overlay.replaceChildren();
   dishList.replaceChildren();
   setStatus("Reading menu…");
   let dishes: Dish[];
+  // Reading blocks the page, so show the picture first.
+  await nextPaint();
   const start = performance.now();
   try {
     dishes = findDishes(await (await ocr).readText(frame));
