@@ -1,0 +1,119 @@
+[
+  {
+    "file": "innout.jpg",
+    "sha256": "2ed0efa32fc62c087e4d25cab66862cb59761b8fbcb960d9adc8e0212c8292b3",
+    "minimum": 12,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/6/6f/In-N-Out_Menu.jpg",
+    "dishes": [
+      "Double-Double",
+      "Cheeseburger",
+      "Hamburger",
+      "French Fries",
+      "Coke",
+      "Root Beer",
+      "Dr Pepper",
+      "Seven-Up",
+      "Lemonade",
+      "Iced Tea",
+      "Shakes",
+      "Milk",
+      "Coffee"
+    ]
+  },
+  {
+    "file": "kebabi2.jpg",
+    "sha256": "c37756f9b7b4a8be0a2d0ec8898a88e3e0d5c092afad4288dd41f1a60837f3c5",
+    "minimum": 12,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/d/d2/Kebabi_Menu_-_DPLA_-_ac2a1f3699e8706ca8ff2982a21fb318_%28page_2%29.jpg",
+    "dishes": [
+      "Pakoras",
+      "Samosas",
+      "Kathi Kebab",
+      "Roti",
+      "Naan",
+      "Keema Naan",
+      "Dal Makhani",
+      "Sukhe Aloo",
+      "Garden Salad",
+      "Murgh Tandoori",
+      "Fish Tikka",
+      "Seekh Kebab"
+    ]
+  },
+  {
+    "file": "carlos.jpg",
+    "sha256": "186f614ca7cc9c5e6f359e9b1e57ee574e9e0afaff83d57f76238c6687d4370b",
+    "minimum": 11,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/d/de/Carlos_Menu.jpg",
+    "dishes": [
+      "Masala Dosa",
+      "Onion Dosa",
+      "Cheese Dosa",
+      "Egg Dosa",
+      "Dal Tarka",
+      "Dal Makhani",
+      "Channa Masala",
+      "Paneer Masala",
+      "Paneer Butter Masala",
+      "Chicken Curry",
+      "Veg Fried Rice",
+      "Egg Fried Rice"
+    ]
+  },
+  {
+    "file": "indo-chinese.jpg",
+    "sha256": "b3be621118e993e19bfa75642a5c618fb352089c7839288f568666066666ccb3",
+    "minimum": 12,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/b/ba/Menu_of_Indo-chinese_cuisine.jpg",
+    "dishes": [
+      "Tomato Soup",
+      "Egg Drop Soup",
+      "Vegetable Spring Rolls",
+      "Green Salad",
+      "Chilli Paneer",
+      "Chicken 65",
+      "Lemon Chicken",
+      "Fried Fish",
+      "Hakka Noodle",
+      "Prawn Chips",
+      "Chicken Fried Rice",
+      "Orange Juice"
+    ]
+  },
+  {
+    "file": "rizpai.jpg",
+    "sha256": "1152722f61ea191d28bdc3be0abb8b13f013bdf46f11626b87f2885e5e9c0bf3",
+    "minimum": 2,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Menu_du_jour_d%27un_restaurant_asiatique_lyonnais_en_2017.jpg",
+    "dishes": [
+      "Nems porc ou poulet",
+      "Beignets aux crevettes",
+      "Salade Rizpai",
+      "Bi cuon",
+      "Bò Bún",
+      "Maxi Bò Bún",
+      "Poulet croustillant",
+      "Bún bi chay",
+      "Bò kho"
+    ]
+  },
+  {
+    "file": "canard.jpg",
+    "sha256": "2c764bab23ac0dbfe5d1d4f82cacf10a8d8ab3b640272c511bc0448bb4ecd084",
+    "minimum": 0,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Le_Canard_press%C3%A9_%28restaurant%29_-_menu_de_restaurant.jpg",
+    "dishes": [
+      "Dorade royale meunière",
+      "Brochettes d’onglet de bœuf",
+      "Gambas flambées à l’anis",
+      "Burger Steak"
+    ]
+  },
+  {
+    "file": "kebabi.jpg",
+    "sha256": "9285b4edb81922c50738b4ff90e902d319cc1e4cb0174037f641b1b9fbd2b235",
+    "minimum": 0,
+    "url": "https://upload.wikimedia.org/wikipedia/commons/0/00/Kebabi_Menu_-_DPLA_-_ac2a1f3699e8706ca8ff2982a21fb318_%28page_3%29.jpg",
+    "dishes": []
+  }
+]

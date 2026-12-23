@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import type { Page } from "playwright";
+import { testApp } from "./app.ts";
+
+const sizes = [
+  [393, 852],
+  [1440, 900],
+  [780, 390],
+  [320, 640],
+  [375, 667],
+  [460, 844],
+  [820, 1180],
+  [1024, 768],
+  [1280, 720],
+] as const;
+
+async function checkLayout(page: Page, name: string) {
+  await page.evaluate(() => document.fonts.ready);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  assert(overflow <= 0, `${name} is ${overflow}px too wide`);
+  const dir = process.env["SCREENSHOTS"];
+  if (dir) {
+    await page.screenshot({
+      path: join(dir, `${name}-${page.viewportSize()?.width}.png`),
+      fullPage: true,
+      animations: "disabled",
+    });
+  }
+}
+
+async function checkGallery(page: Page, sample: string) {
+  const click = (selector: string) => page.locator(selector).first().click();
+  const cards = page.locator("#dish-list li");
+  await click(`[data-sample="${sample}"]`);
+  await page.waitForFunction(() => {
+    const images = document.querySelectorAll<HTMLImageElement>("#dish-list img");
+    return images.length === 6 && [...images].every((image) => image.naturalWidth > 0);
+  });
+  assert.equal(await page.locator("#overlay img:not([hidden])").count(), 6);
+  await checkLayout(page, `results-${sample}`);
+  await click("#dish-list .open-dish");
+  await checkLayout(page, `details-${sample}`);
+  const first = await page.locator("#details-title").innerText();
+  await click("#next");
+  const second = await page.locator("#details-title").innerText();
+  assert.notEqual(first, second);
+  await click("#save-detail");
+  await click("#details .close");
+  await click("#saved-button");
+  assert.equal(await page.locator("#saved-list li").count(), 1);
+  assert.equal(await page.locator("#saved-list .card-label span").innerText(), second);
+  await checkLayout(page, "saved");
+  await click("#saved-list .favorite");
+  assert(await page.locator("#empty-saved").isVisible());
+  await click("#saved .close");
+  await click("#list");
+  await checkLayout(page, "list");
+  await page.locator("#search").fill("zzzzz");
+  assert(await page.locator("#nothing-found").isVisible());
+  await page.locator("#search").fill("");
+  await click("#grid");
+  if (await page.locator("#show-photo").isVisible()) await click("#show-photo");
+  await click("#zoom-in");
+  await page.locator("#zoom-fit", { hasText: "150%" }).waitFor();
+  await click("#zoom-fit");
+  await click("#pins");
+  assert(await page.locator("#overlay").isHidden());
+  await click("#pins");
+  await checkLayout(page, "photo");
+  await click("#overlay .marker");
+  await click("#edit");
+  await page.locator("#dish-name").fill("Tiramisu");
+  await click("#edit-form [type=submit]");
+  assert.equal(await page.locator("#details-title").innerText(), "Tiramisu");
+  await click("#details .close");
+  if (await page.locator("#show-dishes").isVisible()) await click("#show-dishes");
+  await click("#add");
+  await page.locator("#dish-name").fill("Butter Chicken");
+  await click("#edit-form [type=submit]");
+  assert.equal(await cards.count(), 7);
+  await click("#edit");
+  await click("#remove");
+  assert.equal(await cards.count(), 6);
+  await click("#new-scan");
+}
+
+await testApp(async (browser, url) => {
+  const widths = process.argv.slice(2).map(Number);
+  const cases = sizes.filter(([width]) => !widths.length || widths.includes(width));
+  assert(cases.length, "Choose a supported viewport width");
+  for (const [width, height] of cases) {
+    console.log(`Checking ${width} × ${height}`);
+    const page = await browser.newPage({
+      viewport: { width, height },
+      hasTouch: width < 900,
+      serviceWorkers: "block",
+      reducedMotion: "reduce",
+    });
+    const errors: Error[] = [];
+    const unexpected: string[] = [];
+    page.on("pageerror", (error) => errors.push(error));
+    page.setDefaultTimeout(10000);
+    await page.context().route("**/*", (route) => {
+      const target = route.request().url();
+      if (!target.startsWith(url) || /\/models\/|\.wasm$|\.tsv$/.test(target)) {
+        unexpected.push(target);
+        return route.abort();
+      }
+      return route.continue();
+    });
+    await page.addInitScript(() => {
+      if (navigator.mediaDevices) {
+        navigator.mediaDevices.getUserMedia = async () => {
+          throw new DOMException("Denied", "NotAllowedError");
+        };
+      }
+    });
+    await page.goto(url);
+    await checkLayout(page, "home");
+    for (const sample of width === 1440
+      ? ["italian", "mexican", "indian", "japanese"]
+      : ["japanese"]) {
+      await checkGallery(page, sample);
+    }
+    await page.locator("#help-button").click();
+    await checkLayout(page, "help");
+    await page.locator("#help .close").click();
+    await page.locator("#open-camera").click();
+    await page.locator("#home-error").waitFor();
+    await checkLayout(page, "denied");
+    assert.deepEqual(errors, []);
+    assert.deepEqual(
+      unexpected,
+      [],
+      "Samples must work without the reader, catalog, or any external requests",
+    );
+    await page.close();
+  }
+});

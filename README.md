@@ -61,6 +61,29 @@ The version in the corner is `major.minor` from `package.json`, then the number 
 
 CI runs the checks and deploys `main` to GitHub Pages.
 
+## Browser tests
+
+Run `bun run build`, then `bunx playwright install chromium` once to install the test browser.
+The tests serve `dist/` under a subpath on loopback and block external photo requests.
+
+- `bun run test:browser` exercises the samples, gallery, editing, saved dishes, zoom, and denied camera access at nine screen sizes.
+  Pass widths to run a subset, e.g. `bun run test:browser 393 780`.
+  Set `$SCREENSHOTS` to a directory such as `.scratch/screens` to save screenshots.
+- `bun run benchmark languages` uploads 12 generated menus on an English browser.
+  The images in `scripts/browser/languages/` use Noto Sans and have fixed pixels across platforms.
+- `bun run benchmark photos --download` fetches the missing Wikimedia Commons originals into `.scratch/menu-samples/` and checks their hashes.
+  Omit `--download` on later runs.
+  Use `bun run benchmark` to run both sets, or pass menu names such as `bun run benchmark rizpai thai`.
+  The photos stay out of Git.
+  [The manifest](scripts/browser/menus.json) lists their URLs and the dish names picked by hand.
+
+The benchmark reports how long it took to show the dishes, main-thread stalls, and the readers requested.
+It saves OCR output and the names shown in the gallery in `.scratch/benchmark/`.
+Generated menus require exact names.
+On the six real menus, `src/dishKey.ts` ignores differences such as accents, spaces, and capitalization.
+These counts measure recall on selected names.
+The back cover of the Kebabi menu also checks for false positives on a blank page.
+
 ## Plans
 
 See [`PLAN.md`](PLAN.md).
