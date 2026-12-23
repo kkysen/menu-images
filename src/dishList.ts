@@ -279,8 +279,32 @@ const MIN_MISREAD_UNSPACED = 3;
 /** Rarely misread, so one letter off is another word: Calpico is a drink, not "salpico". */
 const RARELY_MISREAD = /^[\p{Script=Latin}\p{N}]+$/u;
 
+type Groups = Map<number, string[]>;
+const corrections = new WeakMap<DishList, { starts: Groups; ends: Groups }>();
+
+/** Only build these indexes when a menu actually needs spelling correction. */
+function correctionIndex(list: DishList) {
+  const saved = corrections.get(list);
+  if (saved) return saved;
+  const starts: Groups = new Map();
+  const ends: Groups = new Map();
+  function index(groups: Groups, letter: number, key: string) {
+    const group = groups.get(letter);
+    if (group) group.push(key);
+    else groups.set(letter, [key]);
+  }
+  for (const [key, dish] of list.names) {
+    if (dish.links < MIN_LINKS || key.length < MIN_MISREAD_UNSPACED - 1) continue;
+    index(starts, key.charCodeAt(0), key);
+    index(ends, key.charCodeAt(key.length - 1), key);
+  }
+  const groups = { starts, ends };
+  corrections.set(list, groups);
+  return groups;
+}
+
 /** Finds the best known dish whose name is one letter off, for when the text was misread. */
-function findMisread({ names }: DishList, name: string): DishInfo | undefined {
+function findMisread(list: DishList, name: string): DishInfo | undefined {
   const key = dishKey(name);
   if (
     RARELY_MISREAD.test(key) ||
@@ -289,9 +313,13 @@ function findMisread({ names }: DishList, name: string): DishInfo | undefined {
     return undefined;
   }
   let best: ListedDish | undefined;
-  for (const [other, dish] of names) {
-    if (dish.links >= MIN_LINKS && dish.links > (best?.links ?? 0) && isOneLetterOff(key, other)) {
-      best = dish;
+  const { starts, ends } = correctionIndex(list);
+  // One substitution, insertion, or deletion leaves at least one end intact.
+  for (const group of [starts.get(key.charCodeAt(0)), ends.get(key.charCodeAt(key.length - 1))]) {
+    for (const other of group ?? []) {
+      if (!isOneLetterOff(key, other)) continue;
+      const dish = list.names.get(other);
+      if (dish && dish.links > (best?.links ?? 0)) best = dish;
     }
   }
   return best && { ...dishInfo(best), similar: true };

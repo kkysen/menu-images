@@ -63,6 +63,14 @@ test("finds nothing for what isn't like any dish", () => {
   assert.equal(findClosest(list, "Sex on the Beach"), undefined);
 });
 
+test("corrects an error at either end of an unspaced name or inside it", () => {
+  const catalog = parseDishList("Q1\tPeking duck\t00/duck.jpg\t12\t=\t\t\tpekingduck\t\t北京烤鸭");
+  for (const name of ["呀京烤鸭", "北京烤呀", "北京拷鸭", "京烤鸭", "北京烤", "北京烤鸭鸭"]) {
+    assert.equal(findClosest(catalog, name)?.title, "Peking duck");
+  }
+  assert.equal(findClosest(catalog, "呀京烤呀"), undefined);
+});
+
 test("keeps different dishes apart even when accents or transliterations collide", () => {
   assert.equal(dishKey("Bœuf"), dishKey("Boeuf"));
   assert.equal(dishKey("Æbleskiver"), dishKey("Aebleskiver"));
