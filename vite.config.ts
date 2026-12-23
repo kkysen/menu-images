@@ -37,17 +37,23 @@ export default defineConfig({
         // So that the OCR models are cached on the first visit, not just once the app is reopened.
         clientsClaim: true,
         globPatterns: ["**/*.{js,css,html,svg,png}"],
-        // The OCR models and runtime are too big to precache, so cache them the first time they load.
+        // The OCR models, runtime, and list of dishes are too big to precache, so cache them the first time they load.
         runtimeCaching: [
           {
             urlPattern: /\/(models|ort)\//,
             handler: "CacheFirst",
             options: { cacheName: "ocr-assets" },
           },
+          {
+            // Its name changes when it does.
+            urlPattern: /\/assets\/dishes-[^/]*\.tsv$/,
+            handler: "CacheFirst",
+            options: { cacheName: "dish-list", expiration: { maxEntries: 1 } },
+          },
           // `src/images.ts` saves its own lookups, so only the photos themselves are cached here.
           // A thumbnail's URL never shows a different photo, so the cached one is always right.
           {
-            urlPattern: /^https:\/\/upload\.wikimedia\.org\//,
+            urlPattern: /^https:\/\/(upload|thumb)\.wikimedia\.org\//,
             handler: "CacheFirst",
             options: {
               cacheName: "dish-photos",

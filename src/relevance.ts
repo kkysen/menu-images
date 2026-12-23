@@ -10,7 +10,7 @@ export type Result = {
  * Words for results never to show, whatever was searched for: a search for "sake soft drink food" finds "Food play".
  * Not words that dishes have too, like "breast".
  */
-const UNSAFE =
+export const UNSAFE =
   /\b(sex|sexes|sexy|sexual\w*|erotic\w*|fetish\w*|paraphili\w*|nude|nudes|nudity|naked|topless|porn\w*|genital\w*|penis\w*|penile|vagina\w*|vulva\w*|orgasm\w*|masturbat\w*|bdsm|bondage|lingerie|prostitut\w*|striptease|condoms?|(human|female|women's) breasts?|profanity|corpses?|cadavers?|slaughter\w*|feces|excrement|vomit\w*)\b/i;
 
 /** Something in the categories of nearly every food and drink. */
@@ -69,7 +69,10 @@ export function relevance(dish: string, result: Result): number {
   const found = words.filter((word) =>
     word.length > 3 ? joined.includes(word) : new RegExp(`\\b${word}s?\\b`).test(spaced),
   );
-  return found.length / words.length;
+  const score = found.length / words.length;
+  // Something else that only shares a word: a "Tootsie Roll" isn't a dragon roll, but tempura is like shrimp tempura.
+  const isAnother = meaningfulWords(title).some((word) => !words.includes(word));
+  return score <= 0.5 && isAnother ? 0 : score;
 }
 
 /** The first of the `results` most relevant to `dish`, if any mentions at least half of what it says. */

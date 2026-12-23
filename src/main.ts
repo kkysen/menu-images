@@ -1,9 +1,11 @@
 import "./style.css";
 import { onBackButton } from "./backButton";
 import { describeCamera, openCamera, takePicture } from "./camera";
+import { dishKey } from "./dishKey";
 import { type Dish, findDishes } from "./dishes";
 import { reduceFlicker } from "./flicker";
-import { type DishInfo, deleteOldLookups, lookUpDish } from "./images";
+import type { DishInfo } from "./dishList";
+import { deleteOldLookups, lookUpDish } from "./images";
 import { loadOcr, readText } from "./ocr";
 import { loadText, pictureKey, saveText } from "./savedTexts";
 import { makeDraggable } from "./sheet";
@@ -155,6 +157,8 @@ function showDish(dish: Dish, id: number) {
   thumbnail.alt = "";
   const name = document.createElement("span");
   name.textContent = dish.name;
+  const match = document.createElement("small");
+  name.append(match);
   rowButton.append(thumbnail, name);
   row.append(rowButton);
   row.className = "loading";
@@ -174,10 +178,17 @@ function showDish(dish: Dish, id: number) {
         return;
       }
       const markerImage = document.createElement("img");
-      markerImage.src = info.imageUrl;
       markerImage.alt = "";
       marker.append(markerImage);
-      thumbnail.src = info.imageUrl;
+      loadPhoto(thumbnail, info.imageUrl, () => {
+        marker.remove();
+        row.classList.add("missing");
+      });
+      // Once it's loaded for the list, so that each photo is only asked for once.
+      thumbnail.addEventListener("load", () => {
+        markerImage.src = info.imageUrl;
+      });
+      match.textContent = matchText(dish, info);
       const open = () => showDetails(dish, info);
       marker.addEventListener("click", open);
       rowButton.addEventListener("click", open);
@@ -189,6 +200,29 @@ function showDish(dish: Dish, id: number) {
       rowButton.addEventListener("click", () => showDetails(dish, undefined));
     },
   );
+}
+
+/** How long to wait before each time a photo that didn't load is tried again. */
+const PHOTO_RETRY_MS = [2000, 6000, 15000];
+
+/** Shows the photo at `url`, trying again if it doesn't load: Wikimedia refuses some when there are many at once. */
+function loadPhoto(image: HTMLImageElement, url: string, onFailed: () => void) {
+  let attempt = 0;
+  image.addEventListener("error", () => {
+    const wait = PHOTO_RETRY_MS[attempt++];
+    if (wait === undefined) {
+      onFailed();
+      return;
+    }
+    setTimeout(() => {
+      // Not for a menu that's no longer shown.
+      if (image.isConnected) {
+        image.src = "";
+        image.src = url;
+      }
+    }, wait);
+  });
+  image.src = url;
 }
 
 /** Width of a marker, which `style.css` sets too. */
@@ -209,6 +243,14 @@ function positionMarker(marker: HTMLElement, dish: Dish) {
   marker.style.top = `${offsetY + (top + height / 2) * scale}px`;
 }
 
+/** What the photo is of, if that isn't just the name on the menu. */
+function matchText({ name }: Dish, { title, similar }: DishInfo): string {
+  if (similar) {
+    return `similar: ${title}`;
+  }
+  return dishKey(title) === dishKey(name) ? "" : title;
+}
+
 /** Shows a dish's photo and description, or just its name when no photo was found. */
 function showDetails(dish: Dish, info: DishInfo | undefined) {
   const image = element<HTMLImageElement>("details-image");
@@ -219,10 +261,10 @@ function showDetails(dish: Dish, info: DishInfo | undefined) {
     image.src = info.imageUrl;
     link.href = info.pageUrl;
   }
-  element<HTMLHeadingElement>("details-title").textContent =
-    !info || info.title.toLowerCase() === dish.name.toLowerCase()
-      ? (info?.title ?? dish.name)
-      : `${dish.name} (${info.title})`;
+  const match = info && matchText(dish, info);
+  element<HTMLHeadingElement>("details-title").textContent = match
+    ? `${dish.name} (${match})`
+    : dish.name;
   element<HTMLParagraphElement>("details-summary").textContent = info?.summary ?? "No photo found.";
   // A search the viewer opens themselves, which needs no API, unlike showing Google's results here.
   element<HTMLAnchorElement>("details-google").href =

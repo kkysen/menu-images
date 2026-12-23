@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "bun:test";
+import { findClosest, findListed, parseDishList } from "../src/dishList.ts";
+
+const list = parseDishList(readFileSync(join(import.meta.dir, "../data/dishes.tsv"), "utf8"));
+
+test("finds dishes by their names in any language", () => {
+  for (const [name, title] of [
+    ["PAD THAI", "pad thai"],
+    ["ผัดไทย", "pad thai"],
+    ["親子丼", "oyakodon"],
+    ["宫保鸡丁", "Kung Pao chicken"],
+    ["김치찌개", "Kimchi-jjigae"],
+    ["Борщ", "borscht"],
+    ["كشري", "koshari"],
+    ["पनीर टिक्का", "paneer tikka"],
+    ["Σουβλάκι", "Souvlaki"],
+    ["Creme Brulee", "crème brûlée"],
+    ["Banh Mi", "bánh mì"],
+  ] as const) {
+    assert.equal(findListed(list, name)?.title, title);
+  }
+});
+
+test("finds what a dish that isn't in the list is a kind of", () => {
+  for (const [name, title] of [
+    ["Grandma's Sunday Meatloaf", "meatloaf"],
+    ["Shrimp Tempura", "tempura"],
+    ["Pho Tai", "pho"],
+    ["Pork Buns", "bun"],
+    ["Hot Sake", "sake"],
+    ["とんかつ定食", "tonkatsu"],
+    // Misread by one letter.
+    ["비빙밥", "bibimbap"],
+  ] as const) {
+    assert.equal(findListed(list, name), undefined);
+    const closest = findClosest(list, name);
+    assert.equal(closest?.title, title);
+    assert.equal(closest?.similar, true);
+  }
+});
+
+test("finds nothing for what isn't like any dish", () => {
+  assert.equal(findClosest(list, "Dragon Roll"), undefined);
+  assert.equal(findClosest(list, "Sex on the Beach"), undefined);
+});
+
+test("doesn't have what nobody wants to see on a menu", () => {
+  for (const name of ["Food play", "breast milk", "dog meat", "cat food"]) {
+    assert.equal(findListed(list, name), undefined);
+  }
+});

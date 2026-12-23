@@ -15,13 +15,15 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
    several at once in workers (`src/ocr.ts`).
    The text is saved, so the same picture is instant the next time.
 3. `src/dishes.ts` drops prices, section headers, and descriptions, keeping the dish names.
-4. `src/images.ts` finds a photo of each dish:
-   its Wikipedia article's photo, else a Wikimedia Commons photo search,
-   then both again with words like "House" or "Grandma's" left out.
+4. `src/images.ts` finds a photo of each dish.
+   `data/dishes.tsv` has about 23,000 foods and drinks with their names in every language, from Wikidata,
+   so most are found without searching.
+   For the rest, it searches Wikipedia, in the menu's language, and Wikimedia Commons,
+   then shows the most similar dish in the list.
    No API key or server needed.
 5. A photo appears next to each dish and in a list; tap one for a bigger photo and a description.
 
-The OCR models and runtime (about 27 MB) download the first time, then stay cached, so scanning works offline.
+The OCR models, runtime, and the list of dishes (about 30 MB) download the first time, then stay cached, so scanning works offline.
 
 ## Setup
 
@@ -39,6 +41,8 @@ pre-commit install
 - `bun run test`: test what doesn't need a browser:
   finding lines of text, choosing photos, and telling the flicker of a screen apart from a moving phone.
 - `bun run build`: build into `dist/`.
+- `bun run dishes`: get the list of dishes from Wikidata again, which takes a few minutes.
+  Delete `.scratch/dishes/` first, or it only gets what's missing.
 
 The version in the corner is `major.minor` from `package.json`, then the number of commits.
 

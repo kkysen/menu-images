@@ -38,6 +38,13 @@ test("ignores results about something else", () => {
   );
 });
 
+test("ignores other dishes that only share a word", () => {
+  const candy = result("Tootsie Roll", "A chewy candy", "Chocolate confectionery");
+  assert.equal(isAboutDish("Dragon Roll", candy), false);
+  const tempura = result("Tempura", "Fried in batter", "Deep fried foods");
+  assert.equal(isAboutDish("Shrimp Tempura", tempura), true);
+});
+
 test("finds dishes by another name or spelling", () => {
   const guaBao = result(
     "Gua bao",

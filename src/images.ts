@@ -1,13 +1,8 @@
+import { dishKey } from "./dishKey";
+import { type DishInfo, findClosest, findListed } from "./dishList";
+import { loadDishList } from "./loadDishList";
 import { isSafeFood, mostRelevant, type Result } from "./relevance";
 import { fetchJson } from "./requests";
-
-/** A picture and short description for a dish. */
-export type DishInfo = {
-  title: string;
-  imageUrl: string;
-  summary: string;
-  pageUrl: string;
-};
 
 type WikipediaPage = {
   title: string;
@@ -15,6 +10,7 @@ type WikipediaPage = {
   thumbnail?: { source: string };
   extract?: string;
   categories?: Category[];
+  langlinks?: { title: string }[];
 };
 
 type Category = { title: string };
@@ -69,8 +65,8 @@ const FOUND_TTL_MS = 90 * DAY_MS;
 const MISSING_TTL_MS = 7 * DAY_MS;
 
 /** Change this when the search changes, so that what the old one found isn't shown anymore. */
-const STORAGE_PREFIX = "dish2:";
-const OLD_STORAGE_PREFIXES = ["dish:"];
+const STORAGE_PREFIX = "dish3:";
+const OLD_STORAGE_PREFIXES = ["dish:", "dish2:"];
 
 function storageKey(key: string): string {
   return STORAGE_PREFIX + key;
@@ -115,9 +111,10 @@ function saveLookup(key: string, info: DishInfo | undefined) {
 
 /**
  * Finds a picture of `dish`, without needing an API key or a server.
- * It tries the Wikipedia article with the dish's name first, which has a good photo and description
- * for well-known dishes, then a search of Wikipedia, then a photo search on Wikimedia Commons,
- * then both searches again with words like "House" or "Grandma's" left out of the name.
+ * It looks in the app's own list first, which has the names of well-known dishes in every language.
+ * For the rest, it tries the Wikipedia article with the dish's name, then a search of Wikipedia,
+ * then a photo search on Wikimedia Commons, then both searches again with words like "House" or "Grandma's" left out.
+ * If there's still nothing, it's whatever the dish is a kind of.
  * Results are saved on the phone, since the same dishes come up again and again.
  */
 export function lookUpDish(dish: string): Promise<DishInfo | undefined> {
@@ -141,14 +138,37 @@ export function lookUpDish(dish: string): Promise<DishInfo | undefined> {
 }
 
 async function findDish(dish: string): Promise<DishInfo | undefined> {
+  // Without the list, e.g. offline the first time, there's still the search.
+  const list = await loadDishList().catch(() => undefined);
+  const names = [...new Set([dish, withoutFillerWords(dish)])].filter(Boolean);
+  for (const name of names) {
+    const listed = list && findListed(list, name);
+    if (listed) {
+      return listed;
+    }
+  }
+  const closest = () => list && findClosest(list, dish);
+  try {
+    return (await searchOnline(dish, names)) ?? closest();
+  } catch (error) {
+    const similar = closest();
+    if (!similar) {
+      throw error;
+    }
+    return similar;
+  }
+}
+
+async function searchOnline(dish: string, names: readonly string[]): Promise<DishInfo | undefined> {
+  const language = wikipediaLanguage(dish);
+  if (language) {
+    return await searchInLanguage(language, dish);
+  }
   const article = await findArticle(dish);
   if (article) {
     return article;
   }
-  for (const name of new Set([dish, withoutFillerWords(dish)])) {
-    if (!name) {
-      continue;
-    }
+  for (const name of names) {
     const info = (await searchWikipedia(name)) ?? (await searchCommons(name));
     if (info) {
       return info;
@@ -315,6 +335,44 @@ async function searchWikipedia(name: string): Promise<DishInfo | undefined> {
     describeArticle,
   );
   return page && articleInfo(page);
+}
+
+/** The Wikipedia that has the most about dishes in each script. */
+const WIKIPEDIAS: readonly [script: RegExp, language: string][] = [
+  [/[\p{Script=Hiragana}\p{Script=Katakana}]/u, "ja"],
+  [/\p{Script=Han}/u, "zh"],
+  [/\p{Script=Hangul}/u, "ko"],
+  [/\p{Script=Thai}/u, "th"],
+  [/\p{Script=Cyrillic}/u, "ru"],
+  [/\p{Script=Arabic}/u, "ar"],
+  [/\p{Script=Devanagari}/u, "hi"],
+  [/\p{Script=Greek}/u, "el"],
+  [/\p{Script=Tamil}/u, "ta"],
+  [/\p{Script=Telugu}/u, "te"],
+];
+
+function wikipediaLanguage(name: string): string | undefined {
+  return WIKIPEDIAS.find(([script]) => script.test(name))?.[1];
+}
+
+/**
+ * Finds the article about `name` in the Wikipedia in `language`, then the same one in English,
+ * where it's known whether it's safe and about food.
+ */
+async function searchInLanguage(language: string, name: string): Promise<DishInfo | undefined> {
+  const pages = await searchApi<WikipediaPage>(`${language}.wikipedia.org`, name, {
+    prop: "langlinks",
+    lllang: "en",
+    lllimit: "max",
+  });
+  const key = dishKey(name);
+  const page = pages.find(({ title, langlinks }) => {
+    const titleKey = dishKey(title);
+    return langlinks?.length && (titleKey.includes(key) || key.includes(titleKey));
+  });
+  const english = page?.langlinks?.[0]?.title;
+  const info = english ? await findArticle(english) : undefined;
+  return page && info && dishKey(page.title) !== key ? { ...info, similar: true } : info;
 }
 
 async function searchCommons(name: string): Promise<DishInfo | undefined> {

@@ -161,6 +161,11 @@ body {
   text-align: left;
 }
 
+#dish-list small {
+  display: block;
+  color: var(--muted);
+}
+
 #dish-list img {
   width: 48px;
   height: 48px;
