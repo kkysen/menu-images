@@ -3,7 +3,7 @@ import { onBackButton } from "./backButton";
 import { describeCamera, openCamera, takePicture } from "./camera";
 import { type Dish, findDishes } from "./dishes";
 import { reduceFlicker } from "./flicker";
-import { type DishInfo, lookUpDish } from "./images";
+import { type DishInfo, deleteOldLookups, lookUpDish } from "./images";
 import { offerUpdates } from "./update";
 import { showVersion } from "./version";
 
@@ -260,6 +260,7 @@ details.addEventListener("click", (event) => {
 
 showVersion(element<HTMLDetailsElement>("version"));
 offerUpdates(element<HTMLDivElement>("update"), element<HTMLButtonElement>("reload"));
+deleteOldLookups();
 void startCamera();
 ocr
   .then(({ loadOcr }) => loadOcr())
