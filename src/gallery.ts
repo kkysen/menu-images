@@ -24,6 +24,18 @@ let current: Card | undefined;
 let editing: Card | undefined;
 let session = new AbortController();
 
+/** The cards on screen, whose photos load first. */
+const onScreen = new WeakSet<Element>();
+const observer = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    if (isIntersecting) {
+      onScreen.add(target);
+    } else {
+      onScreen.delete(target);
+    }
+  }
+});
+
 type Card = {
   name: string;
   dish: Dish | undefined;
@@ -32,6 +44,8 @@ type Card = {
   image: HTMLImageElement;
   heart: HTMLButtonElement;
   caption: HTMLElement;
+  /** Cancels the photo that's loading, once a better one is found or the card is gone. */
+  loading: AbortController | undefined;
 };
 
 function createCard(entry: Dish | SavedDish): Card {
@@ -68,7 +82,17 @@ function createCard(entry: Dish | SavedDish): Card {
   heart.hidden = true;
   row.append(button, heart);
 
-  const card: Card = { name: entry.name, dish, info: undefined, row, image, heart, caption };
+  const card: Card = {
+    name: entry.name,
+    dish,
+    info: undefined,
+    row,
+    image,
+    heart,
+    caption,
+    loading: undefined,
+  };
+  observer.observe(row);
   button.addEventListener("click", () => openDetails(card));
   heart.addEventListener("click", () => favorite(card));
   image.addEventListener("error", () => missingPhoto(card));
@@ -119,7 +143,14 @@ function favorite(card: Card) {
   }
 }
 
+/** Call this when a card is taken off the page, so its photo doesn't hold up the others. */
+function discard({ row, loading }: Card) {
+  observer.unobserve(row);
+  loading?.abort();
+}
+
 function showSaved() {
+  savedCards.forEach(discard);
   savedCards = [...favorites.values()].reverse().map(createCard);
   savedList.replaceChildren(...savedCards.map(({ row }) => row));
   element("empty-saved").hidden = !!favorites.size;
@@ -140,8 +171,15 @@ function missingPhoto(card: Card) {
   }
 }
 
+/** The open dish is the most urgent, then what's on screen, then the rest of the menu. */
+function photoPriority(card: Card): number {
+  return card === current ? 2 : onScreen.has(card.row) ? 1 : 0;
+}
+
 function showInfo(card: Card, info: DishInfo | undefined) {
   card.info = info;
+  card.loading?.abort();
+  card.loading = undefined;
   card.row.classList.remove("loading", "missing");
   card.caption.textContent = info?.similar
     ? `Similar to ${info.title}`
@@ -156,11 +194,13 @@ function showInfo(card: Card, info: DishInfo | undefined) {
     missingPhoto(card);
     return;
   }
-  const signal = session.signal;
-  void getPhoto(info.imageUrl, signal).then((available) => {
-    if (signal.aborted || card.info !== info || !card.row.isConnected) {
+  card.loading = new AbortController();
+  const signal = AbortSignal.any([session.signal, card.loading.signal]);
+  void getPhoto(info.imageUrl, signal, () => photoPriority(card)).then((available) => {
+    if (signal.aborted || !card.row.isConnected) {
       return;
     }
+    card.loading = undefined;
     if (!available) {
       missingPhoto(card);
       return;
@@ -169,6 +209,9 @@ function showInfo(card: Card, info: DishInfo | undefined) {
     card.image.hidden = false;
     if (card.dish) {
       setPinPhoto(card.dish, info.imageUrl);
+    }
+    if (card === current) {
+      showDetailPhoto(card);
     }
   });
 }
@@ -224,6 +267,7 @@ function filter() {
 export function clearGallery() {
   session.abort();
   session = new AbortController();
+  cards.forEach(discard);
   cards.length = 0;
   list.replaceChildren();
   search.value = "";
@@ -262,6 +306,19 @@ function visibleCards() {
   return saved.open ? savedCards : cards.filter(({ row }) => !row.hidden);
 }
 
+/** Uses the card's photo once it has loaded, instead of requesting it separately. */
+function showDetailPhoto({ image, info }: Card) {
+  // A better match replaces the card's old photo only after the new one loads.
+  const loaded = !image.hidden && !!info && image.getAttribute("src") === info.imageUrl;
+  detailImage.hidden = !loaded;
+  detailImage.alt = info?.title ?? "";
+  if (loaded) {
+    detailImage.src = info.imageUrl;
+  } else {
+    detailImage.removeAttribute("src");
+  }
+}
+
 function fillDetails(card: Card) {
   const { name, info, dish } = card;
   const loading = card.row.classList.contains("loading");
@@ -280,13 +337,7 @@ function fillDetails(card: Card) {
     (loading
       ? "Looking for a photo…"
       : "No photo found. Try a different spelling or search for images.");
-  detailImage.hidden = !info || card.row.classList.contains("missing");
-  if (info) {
-    detailImage.src = info.imageUrl;
-    detailImage.alt = info.title;
-  } else {
-    detailImage.removeAttribute("src");
-  }
+  showDetailPhoto(card);
   const credit = element("credit");
   credit.replaceChildren();
   const photo = info && photoCredit(info.pageUrl);
@@ -345,6 +396,7 @@ function applyEdit(name?: string) {
   const index = editing ? cards.indexOf(editing) : cards.length;
   if (editing?.dish) {
     removePin(editing.dish);
+    discard(editing);
     editing.row.remove();
     cards.splice(index, 1);
   }

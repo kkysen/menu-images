@@ -19,6 +19,7 @@
     "test:browser": "bun scripts/browser/ui.ts",
     "test:camera": "bun scripts/browser/camera.ts",
     "test:offline": "bun scripts/browser/offline.ts",
+    "test:photos": "bun scripts/browser/photos.ts",
     "benchmark": "bun scripts/browser/benchmark.ts",
     "check": "bun run typecheck && bun lint --max-warnings 0 && bun fmt --check"
   },

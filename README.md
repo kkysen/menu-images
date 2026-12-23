@@ -38,6 +38,7 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
    No API key or server needed.
 5. A photo appears next to each dish on the menu (`src/viewer.ts`) and in a gallery (`src/gallery.ts`);
    tap one, or its name on the menu, for a bigger photo and a description.
+   `src/photos.ts` loads the photos on screen first, a few at a time, since Wikimedia limits requests.
    Dishes can be searched, saved, added, removed, and renamed if they were misread.
    Pinching or double tapping zooms only the menu (`src/zoom.ts`).
 
@@ -80,6 +81,9 @@ The tests serve `dist/` under a subpath on loopback and block external photo req
 - `bun run test:offline` loads the production service worker in Chromium, saves a dish,
   disconnects, reloads, and scans a different bilingual menu using the cached models.
   Remote thumbnails use local test images served at their usual URLs.
+- `bun run test:photos` scans a drawn menu while holding back its photos.
+  It checks that the open dish and the ones on screen load first, and that leaving a scan cancels the rest.
+  It also accepts `$BROWSER`.
 - `bun run benchmark languages` uploads 12 generated menus on an English browser.
   The images in `scripts/browser/languages/` use Noto Sans and have fixed pixels across platforms.
   The test allows at most one additional reader per menu.
