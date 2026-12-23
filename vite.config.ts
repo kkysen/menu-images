@@ -1,10 +1,12 @@
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import packageJson from "./package.json" with { type: "json" };
+import type { BuildInfo } from "./src/version.ts";
 
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(appVersion()) },
+  define: { __BUILD_INFO__: JSON.stringify(buildInfo()) },
   // Relative, so the same build works at a domain root or under a GitHub Pages repo path.
   base: "./",
   resolve: {
@@ -79,13 +81,22 @@ function latin1JsClipper(): Plugin {
   };
 }
 
-/**
- * The version shown in the app, so it's clear which one a phone is running:
- * the number of commits, which goes up with every push, and the commit it was built from.
- * A build with uncommitted changes is marked `dev`.
- */
-function appVersion(): string {
-  const git = (command: string) => execSync(`git ${command}`, { encoding: "utf8" }).trim();
-  const version = `v${git("rev-list --count HEAD")} (${git("rev-parse --short HEAD")})`;
-  return git("status --porcelain") ? `${version} dev` : version;
+function git(...args: readonly string[]): string {
+  return execFileSync("git", args, { encoding: "utf8" }).trim();
+}
+
+/** The version is `major.minor` from `package.json`, then the number of commits, so every push has a new one. */
+function buildInfo(): BuildInfo {
+  if (git("rev-parse", "--is-shallow-repository") === "true") {
+    throw new Error(
+      "the version counts commits, so it needs the full git history, not a shallow clone",
+    );
+  }
+  const [major, minor] = packageJson.version.split(".");
+  return {
+    version: `${major}.${minor}.${git("rev-list", "--count", "HEAD")}`,
+    commit: git("rev-parse", "HEAD"),
+    commitDate: git("log", "-1", "--format=%cI"),
+    modified: git("status", "--porcelain") !== "",
+  };
 }

@@ -40,8 +40,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          # All of history, since the app's version is the number of commits.
+          # The version counts the commits, but doesn't need their old files.
           fetch-depth: 0
+          filter: blob:none
 
       - uses: jdx/mise-action@v5.2.2
 

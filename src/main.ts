@@ -3,6 +3,7 @@ import { registerSW } from "virtual:pwa-register";
 import { describeCamera, openCamera, takePicture } from "./camera";
 import { type Dish, findDishes } from "./dishes";
 import { type DishInfo, lookUpDish } from "./images";
+import { showVersion } from "./version";
 
 // Check for a new version at every launch, and reload into it as soon as it's downloaded,
 // rather than running the saved old version until the app is next opened.
@@ -31,7 +32,7 @@ const capture = element<HTMLButtonElement>("capture");
 const retake = element<HTMLButtonElement>("retake");
 const upload = element<HTMLInputElement>("upload");
 const details = element<HTMLDialogElement>("details");
-const info = element<HTMLParagraphElement>("info");
+const cameraInfo = element<HTMLSpanElement>("camera-info");
 
 let scanId = 0;
 let stream: MediaStream | undefined;
@@ -45,7 +46,7 @@ async function startCamera() {
   try {
     stream = await openCamera();
     camera.srcObject = stream;
-    info.textContent = `${__APP_VERSION__} · ${describeCamera(stream)}`;
+    cameraInfo.textContent = describeCamera(stream);
     setStatus("");
   } catch (error) {
     console.error(error);
@@ -234,7 +235,7 @@ details.addEventListener("click", (event) => {
   }
 });
 
-info.textContent = __APP_VERSION__;
+showVersion(element<HTMLDetailsElement>("version"));
 void startCamera();
 ocr
   .then(({ loadOcr }) => loadOcr())

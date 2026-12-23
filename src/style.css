@@ -135,12 +135,28 @@ body {
   left: 16px;
   right: 16px;
   bottom: calc(env(safe-area-inset-bottom) + 100px);
-  margin: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
   color: var(--muted);
   font-size: 11px;
-  text-align: right;
   text-shadow: 0 0 3px #000;
   pointer-events: none;
+}
+
+#version {
+  flex: none;
+  margin-left: auto;
+  text-align: right;
+  pointer-events: auto;
+}
+
+#version summary {
+  cursor: pointer;
+}
+
+#version a {
+  color: inherit;
 }
 
 #controls {

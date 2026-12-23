@@ -34,6 +34,8 @@ pre-commit install
 - `npm run check`: type-check with `tsrs` and lint/format-check with `biome`.
 - `npm run build`: build into `dist/`.
 
+The version in the corner is `major.minor` from `package.json`, then the number of commits.
+
 CI runs the checks and deploys `main` to GitHub Pages.
 
 ## Plans
