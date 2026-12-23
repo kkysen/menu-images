@@ -13,6 +13,9 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
 2. PaddleOCR's models read the text on the phone itself, with ONNX Runtime Web:
    PP-OCRv4 finds the lines of text, and PP-OCRv5's model for the Latin alphabet reads them,
    several at once in workers (`src/ocr.ts`).
+   If that doesn't work for many of them, it tries the models for other alphabets (`src/alphabets.ts`),
+   until one of them can: Chinese and Japanese, Korean, Thai, Cyrillic, Arabic, Hindi, Greek, Tamil, or Telugu.
+   Each is 8 to 17 MB, and only downloaded when it's first tried.
    The text is saved, so the same picture is instant the next time.
 3. `src/dishes.ts` drops prices, section headers, and descriptions, keeping the dish names.
 4. `src/images.ts` finds a photo of each dish.

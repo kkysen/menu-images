@@ -1,6 +1,13 @@
 /** A rectangle that can be tilted: `angle` is how far its text turns clockwise, in radians. */
 export type TextBox = { x: number; y: number; width: number; height: number; angle: number };
 
+/** A line of text found in an image, with its bounding box in that image's pixels. */
+export type TextLine = {
+  text: string;
+  confidence: number;
+  box: { left: number; top: number; width: number; height: number };
+};
+
 type Point = [x: number, y: number];
 
 /** How likely a pixel has to be text to be part of a box. */

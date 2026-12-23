@@ -1,35 +1,62 @@
 import { env, InferenceSession, Tensor } from "onnxruntime-web";
+import { LATIN } from "./alphabets";
 import { findTextBoxes, joinSplitLines, type TextBox } from "./textBoxes";
 
 export type OcrRequest =
   | { type: "load"; base: string; detect: boolean }
+  | { type: "loadAlphabet"; alphabet: string }
   | { type: "detect"; image: ImageBitmap }
-  | { type: "recognize"; line: ImageBitmap };
+  | { type: "recognize"; line: ImageBitmap; alphabet: string };
 export type OcrResponse =
   | { type: "loaded" }
   | { type: "detected"; boxes: TextBox[] }
   | { type: "recognized"; text: string; confidence: number };
 export type OcrReply = { id: number } & ({ response: OcrResponse } | { error: string });
 
+/** Only errors, since the models log thousands of warnings about parts of them that are never used. */
+const OPTIONS = { logSeverityLevel: 3 } as const;
+
 /** The size of the detection model's input has to be a multiple of this. */
 const DETECT_MULTIPLE = 32;
 
 let detector: InferenceSession | undefined;
-let recognizer: InferenceSession | undefined;
-let characters: string[] = [];
+type Recognizer = { session: InferenceSession; characters: string[] };
+let modelsUrl = "";
+/** The model for the Latin alphabet, then the last other one used, since each takes about 60 MB. */
+const recognizers = new Map<string, Recognizer>();
 
 async function load(base: string, detect: boolean) {
   env.wasm.wasmPaths = `${base}ort/`;
   // Each worker is a thread of its own. More threads in one need headers that GitHub Pages can't send.
   env.wasm.numThreads = 1;
+  modelsUrl = `${base}models/`;
   if (detect) {
-    detector = await InferenceSession.create(`${base}models/ch_PP-OCRv4_det_infer.onnx`);
+    detector = await InferenceSession.create(`${modelsUrl}ch_PP-OCRv4_det_infer.onnx`, OPTIONS);
   }
-  recognizer = await InferenceSession.create(`${base}models/latin_PP-OCRv5_rec.onnx`);
-  const response = await fetch(`${base}models/latin_PP-OCRv5_dict.txt`);
-  const dictionary = (await response.text()).replace(/\n$/, "").split("\n");
+  await loadAlphabet(LATIN.id);
+}
+
+async function loadAlphabet(id: string) {
+  if (recognizers.has(id)) {
+    return;
+  }
+  for (const [other, { session }] of recognizers) {
+    if (other !== LATIN.id) {
+      recognizers.delete(other);
+      await session.release();
+    }
+  }
+  const response = await fetch(`${modelsUrl}${id}_PP-OCRv5_characters.json`);
+  if (!response.ok) {
+    throw new Error(`The letters failed to download: ${response.status}`);
+  }
+  const dictionary = (await response.json()) as string[];
+  const session = await InferenceSession.create(
+    `${modelsUrl}${id}_PP-OCRv5_mobile_rec.onnx`,
+    OPTIONS,
+  );
   // The model's first output is for no character, and its last is for a space.
-  characters = ["", ...dictionary, " "];
+  recognizers.set(id, { session, characters: ["", ...dictionary, " "] });
 }
 
 function pixelsOf(image: ImageBitmap, width: number, height: number): Uint8ClampedArray {
@@ -100,11 +127,12 @@ async function detect(image: ImageBitmap): Promise<TextBox[]> {
   }));
 }
 
-async function recognize(line: ImageBitmap) {
+async function recognize(line: ImageBitmap, alphabet: string) {
+  const recognizer = recognizers.get(alphabet);
   const { width, height } = line;
   const half = [0.5, 0.5, 0.5] as const;
   const input = toTensor(pixelsOf(line, width, height), width, height, half, half);
-  const { data, dims } = await run(recognizer, input);
+  const { data, dims } = await run(recognizer?.session, input);
   const [, steps = 0, choices = 0] = dims;
   let text = "";
   let sum = 0;
@@ -122,7 +150,7 @@ async function recognize(line: ImageBitmap) {
     }
     // A wide character takes several steps, so the same one again is only new after a step with none.
     if (best !== 0 && best !== last) {
-      text += characters[best] ?? "";
+      text += recognizer?.characters[best] ?? "";
       sum += bestScore;
       count++;
     }
@@ -136,10 +164,13 @@ async function respond(request: OcrRequest): Promise<OcrResponse> {
     case "load":
       await load(request.base, request.detect);
       return { type: "loaded" };
+    case "loadAlphabet":
+      await loadAlphabet(request.alphabet);
+      return { type: "loaded" };
     case "detect":
       return { type: "detected", boxes: await detect(request.image) };
     case "recognize":
-      return { type: "recognized", ...(await recognize(request.line)) };
+      return { type: "recognized", ...(await recognize(request.line, request.alphabet)) };
   }
 }
 

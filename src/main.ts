@@ -116,7 +116,11 @@ async function scan() {
     const key = await pictureKey(frame);
     let lines = loadText(key);
     if (!lines) {
-      lines = await readText(frame);
+      lines = await readText(frame, (progress) => {
+        if (id === scanId) {
+          setStatus(progress);
+        }
+      });
       saveText(key, lines);
     }
     dishes = findDishes(lines);

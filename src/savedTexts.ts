@@ -1,7 +1,7 @@
-import type { TextLine } from "./ocr";
+import type { TextLine } from "./textBoxes";
 
 /** Change this when reading changes, so that pictures are read again. */
-const PREFIX = "text2:";
+const PREFIX = "text3:";
 const ANY_VERSION = /^text\d+:/;
 /** A menu's text is about 10 KB, and all of the app's storage is about 5 MB. */
 const MAX_SAVED = 50;

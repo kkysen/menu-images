@@ -1,4 +1,4 @@
-import type { TextLine } from "./ocr";
+import type { TextLine } from "./textBoxes";
 
 /** Common menu words that are section headers or boilerplate, not dishes. */
 const NON_DISHES = new Set([
@@ -44,9 +44,49 @@ const NON_DISHES = new Set([
   "vegetarian",
   "vegan",
   "spicy",
+  "菜单",
+  "菜單",
+  "お品書き",
+  "メニュー",
+  "飲み物",
+  "ドリンク",
+  "デザート",
+  "ランチ",
+  "定食",
+  "饮料",
+  "飲料",
+  "甜品",
+  "主食",
+  "凉菜",
+  "热菜",
+  "메뉴",
+  "음료",
+  "식사",
+  "เมนู",
+  "เครื่องดื่ม",
+  "меню",
+  "салаты",
+  "супы",
+  "напитки",
+  "десерты",
+  "закуски",
+  "горячие блюда",
+  "قائمة الطعام",
+  "المشروبات",
+  "مشروبات",
+  "الحلويات",
+  "मेनू",
+  "μενού",
+  "ορεκτικά",
+  "σαλάτες",
+  "ποτά",
+  "επιδόρπια",
 ]);
 
-const PRICE = /[$€£¥]?\s*\d+(?:[.,]\d{1,2})?\s*[$€£¥]?/g;
+const CURRENCY = String.raw`(?:\p{Sc}|元|円|圆|圓|원|บาท|руб\.?|р\.|грн\.?|ر\.س|د\.إ|ج\.م|ريال|रु\.?|Rs\.?)`;
+const PRICE = new RegExp(String.raw`${CURRENCY}?\s*\p{Nd}+(?:[.,]\p{Nd}+)*\s*${CURRENCY}?`, "gu");
+/** Scripts whose words aren't spaced apart, or where a letter says more than in the Latin one. */
+const SHORT_WORDS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
 /** Removes prices and leaders like `.....` from a menu line. */
 function cleanLine(text: string): string {
@@ -54,25 +94,30 @@ function cleanLine(text: string): string {
     .replace(PRICE, " ")
     .replace(/[.·•_\-–—]{2,}/g, " ")
     .replace(/\s+/g, " ")
-    .replace(/^[^\p{L}]+|[^\p{L})]+$/gu, "")
+    .replace(/^[^\p{L}]+|[^\p{L}\p{M})）]+$/gu, "")
     .trim();
 }
 
 /** Guesses whether a cleaned line is a dish name rather than a header, description, or note. */
 function looksLikeDish(text: string): boolean {
   const words = text.split(" ");
-  if (text.length < 3 || words.length > 7) {
+  if (text.length < (SHORT_WORDS.test(text) ? 2 : 3) || text.length > 60 || words.length > 7) {
     return false; // too short to mean anything, or long enough to be a description
   }
   if (NON_DISHES.has(text.toLowerCase())) {
     return false;
   }
-  const letters = text.replace(/[^\p{L}]/gu, "");
+  const letters = text.replace(/[^\p{L}\p{M}]/gu, "");
   if (letters.length < text.replace(/\s/g, "").length * 0.6) {
     return false; // mostly digits or symbols
   }
-  // Descriptions usually start lowercase or end with a sentence; names don't.
-  return !/^\p{Ll}/u.test(text) && !/[.,;]$/.test(text);
+  // Descriptions usually start lowercase; names don't.
+  return !/^\p{Ll}/u.test(text);
+}
+
+/** Whether `text` ends like a sentence or part of one, as descriptions do, but not in a row of dots before a price. */
+function endsSentence(text: string): boolean {
+  return /[^.\s·•…][.,;。、，]\s*$/.test(text);
 }
 
 export type Dish = {
@@ -90,7 +135,7 @@ export function findDishes(lines: TextLine[]): Dish[] {
     }
     const name = cleanLine(line.text);
     const key = name.toLowerCase();
-    if (!looksLikeDish(name) || seen.has(key)) {
+    if (!looksLikeDish(name) || endsSentence(line.text.replace(PRICE, " ")) || seen.has(key)) {
       continue;
     }
     seen.add(key);
