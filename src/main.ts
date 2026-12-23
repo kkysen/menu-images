@@ -4,19 +4,17 @@ import { describeCamera, openCamera, takePicture } from "./camera";
 import { type Dish, findDishes } from "./dishes";
 import { reduceFlicker } from "./flicker";
 import { type DishInfo, deleteOldLookups, lookUpDish } from "./images";
+import { loadOcr, readText } from "./ocr";
 import { loadText, pictureKey, saveText } from "./savedTexts";
 import { makeDraggable } from "./sheet";
 import { offerUpdates } from "./update";
 import { showVersion } from "./version";
 
-// Loaded separately, since the OCR library bundles OpenCV and is over 10 MB.
-const ocr = import("./ocr");
-
 /**
- * Captured frames are scaled down to this many pixels on their longest side, to keep OCR fast.
- * The OCR reads text at the size it's given, so scaling down much further makes small print unreadable.
+ * Pictures are scaled down to this many pixels on their longest side, to save memory.
+ * It's the size of 4K video, so that a frame of it is used at its full size.
  */
-const MAX_FRAME_SIZE = 2048;
+const MAX_FRAME_SIZE = 3840;
 
 function element<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -109,14 +107,14 @@ async function scan() {
   dishList.replaceChildren();
   setStatus("Reading menu…");
   let dishes: Dish[];
-  // Reading blocks the page, so show the picture first.
+  // Getting the picture's pixels blocks the page for a moment, so show it first.
   await nextPaint();
   const start = performance.now();
   try {
     const key = await pictureKey(frame);
     let lines = loadText(key);
     if (!lines) {
-      lines = await (await ocr).readText(frame);
+      lines = await readText(frame);
       saveText(key, lines);
     }
     dishes = findDishes(lines);
@@ -274,9 +272,7 @@ showVersion(element<HTMLDetailsElement>("version"));
 offerUpdates(element<HTMLDivElement>("update"), element<HTMLButtonElement>("reload"));
 deleteOldLookups();
 void startCamera();
-ocr
-  .then(({ loadOcr }) => loadOcr())
-  .catch((error) => {
-    console.error(error);
-    setStatus("Could not load the text reader. Check your connection and reload.");
-  });
+loadOcr().catch((error) => {
+  console.error(error);
+  setStatus("Could not load the text reader. Check your connection and reload.");
+});

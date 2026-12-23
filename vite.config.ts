@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import packageJson from "./package.json" with { type: "json" };
 import type { BuildInfo } from "./src/version.ts";
@@ -9,17 +8,14 @@ export default defineConfig({
   define: { __BUILD_INFO__: JSON.stringify(buildInfo()) },
   // Relative, so the same build works at a domain root or under a GitHub Pages repo path.
   base: "./",
+  // `src/ocrWorker.ts` imports modules.
+  worker: { format: "es" },
   resolve: {
     // Just ONNX Runtime's WebAssembly (CPU) backend, which `scripts/copy-assets.js` copies:
     // the default build also has WebGPU, which needs a different, larger WebAssembly file.
     alias: [{ find: /^onnxruntime-web$/, replacement: "onnxruntime-web/wasm" }],
   },
-  // The dev server bundles dependencies separately, without `plugins`, so it needs the fix too.
-  optimizeDeps: { rolldownOptions: { plugins: [latin1JsClipper()] } },
-  // The OCR chunk bundles OpenCV, which can't be split, so only warn about chunks bigger than it.
-  build: { chunkSizeWarningLimit: 12 * 1024 },
   plugins: [
-    latin1JsClipper(),
     VitePWA({
       // `src/update.ts` registers the service worker, and offers new versions.
       injectRegister: false,
@@ -40,8 +36,6 @@ export default defineConfig({
       workbox: {
         // So that the OCR models are cached on the first visit, not just once the app is reopened.
         clientsClaim: true,
-        // The OCR script bundles OpenCV, so it's over the 2 MiB default; precache it anyway, for offline use.
-        maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         globPatterns: ["**/*.{js,css,html,svg,png}"],
         // The OCR models and runtime are too big to precache, so cache them the first time they load.
         runtimeCaching: [
@@ -66,23 +60,6 @@ export default defineConfig({
     }),
   ],
 });
-
-/**
- * Loads `js-clipper`, which the OCR library uses, as Latin-1:
- * a comment in it has Latin-1 superscripts, which aren't valid UTF-8, so the bundler can't read it.
- */
-function latin1JsClipper(): Plugin {
-  return {
-    name: "latin1-js-clipper",
-    enforce: "pre",
-    load(id) {
-      if (id.endsWith("/js-clipper/clipper.js")) {
-        return readFileSync(id, "latin1");
-      }
-      return undefined;
-    },
-  };
-}
 
 function git(...args: readonly string[]): string {
   return execFileSync("git", args, { encoding: "utf8" }).trim();

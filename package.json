@@ -17,7 +17,6 @@
     "check": "tsrs --noEmit && biome check"
   },
   "dependencies": {
-    "@gutenye/ocr-browser": "^1.4.9",
     "@gutenye/ocr-models": "^1.4.2",
     "onnxruntime-web": "^1.30.0"
   },

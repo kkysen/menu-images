@@ -1,0 +1,159 @@
+import { env, InferenceSession, Tensor } from "onnxruntime-web";
+import { findTextBoxes, joinSplitLines, type TextBox } from "./textBoxes";
+
+export type OcrRequest =
+  | { type: "load"; base: string; detect: boolean }
+  | { type: "detect"; image: ImageBitmap }
+  | { type: "recognize"; line: ImageBitmap };
+export type OcrResponse =
+  | { type: "loaded" }
+  | { type: "detected"; boxes: TextBox[] }
+  | { type: "recognized"; text: string; confidence: number };
+export type OcrReply = { id: number } & ({ response: OcrResponse } | { error: string });
+
+/** The size of the detection model's input has to be a multiple of this. */
+const DETECT_MULTIPLE = 32;
+
+let detector: InferenceSession | undefined;
+let recognizer: InferenceSession | undefined;
+let characters: string[] = [];
+
+async function load(base: string, detect: boolean) {
+  env.wasm.wasmPaths = `${base}ort/`;
+  // Each worker is a thread of its own. More threads in one need headers that GitHub Pages can't send.
+  env.wasm.numThreads = 1;
+  if (detect) {
+    detector = await InferenceSession.create(`${base}models/ch_PP-OCRv4_det_infer.onnx`);
+  }
+  recognizer = await InferenceSession.create(`${base}models/latin_PP-OCRv5_rec.onnx`);
+  const response = await fetch(`${base}models/latin_PP-OCRv5_dict.txt`);
+  const dictionary = (await response.text()).replace(/\n$/, "").split("\n");
+  // The model's first output is for no character, and its last is for a space.
+  characters = ["", ...dictionary, " "];
+}
+
+function pixelsOf(image: ImageBitmap, width: number, height: number): Uint8ClampedArray {
+  const context = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
+  if (!context) {
+    throw new Error("Canvas has no 2D context");
+  }
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image, 0, 0, width, height);
+  image.close();
+  return context.getImageData(0, 0, width, height).data;
+}
+
+/** Converts pixels to the models' input: all of the blue, then all of the green, then all of the red. */
+function toTensor(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  mean: readonly [number, number, number],
+  deviation: readonly [number, number, number],
+): Tensor {
+  const size = width * height;
+  const data = new Float32Array(3 * size);
+  for (let channel = 0; channel < 3; channel++) {
+    const offset = 2 - channel;
+    const channelMean = mean[channel] ?? 0;
+    const channelDeviation = deviation[channel] ?? 1;
+    for (let i = 0; i < size; i++) {
+      data[channel * size + i] =
+        ((pixels[4 * i + offset] ?? 0) / 255 - channelMean) / channelDeviation;
+    }
+  }
+  return new Tensor("float32", data, [1, 3, height, width]);
+}
+
+async function run(session: InferenceSession | undefined, input: Tensor) {
+  if (!session) {
+    throw new Error("The model isn't loaded");
+  }
+  const outputs = await session.run({ [session.inputNames[0] ?? ""]: input });
+  const output = outputs[session.outputNames[0] ?? ""];
+  if (!(output?.data instanceof Float32Array)) {
+    throw new Error("The model had no output");
+  }
+  return { data: output.data, dims: output.dims };
+}
+
+async function detect(image: ImageBitmap): Promise<TextBox[]> {
+  const { width, height } = image;
+  const round = (size: number) => Math.max(1, Math.round(size / DETECT_MULTIPLE)) * DETECT_MULTIPLE;
+  const [inputWidth, inputHeight] = [round(width), round(height)];
+  const pixels = pixelsOf(image, inputWidth, inputHeight);
+  const input = toTensor(
+    pixels,
+    inputWidth,
+    inputHeight,
+    [0.485, 0.456, 0.406],
+    [0.229, 0.224, 0.225],
+  );
+  const { data } = await run(detector, input);
+  const [scaleX, scaleY] = [width / inputWidth, height / inputHeight];
+  return joinSplitLines(findTextBoxes(data, inputWidth, inputHeight)).map((box) => ({
+    x: box.x * scaleX,
+    y: box.y * scaleY,
+    width: box.width * scaleX,
+    height: box.height * scaleY,
+    angle: box.angle,
+  }));
+}
+
+async function recognize(line: ImageBitmap) {
+  const { width, height } = line;
+  const half = [0.5, 0.5, 0.5] as const;
+  const input = toTensor(pixelsOf(line, width, height), width, height, half, half);
+  const { data, dims } = await run(recognizer, input);
+  const [, steps = 0, choices = 0] = dims;
+  let text = "";
+  let sum = 0;
+  let count = 0;
+  let last = 0;
+  for (let step = 0; step < steps; step++) {
+    let best = 0;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (let choice = 0; choice < choices; choice++) {
+      const score = data[step * choices + choice] ?? 0;
+      if (score > bestScore) {
+        best = choice;
+        bestScore = score;
+      }
+    }
+    // A wide character takes several steps, so the same one again is only new after a step with none.
+    if (best !== 0 && best !== last) {
+      text += characters[best] ?? "";
+      sum += bestScore;
+      count++;
+    }
+    last = best;
+  }
+  return { text: text.trim(), confidence: count > 0 ? sum / count : 0 };
+}
+
+async function respond(request: OcrRequest): Promise<OcrResponse> {
+  switch (request.type) {
+    case "load":
+      await load(request.base, request.detect);
+      return { type: "loaded" };
+    case "detect":
+      return { type: "detected", boxes: await detect(request.image) };
+    case "recognize":
+      return { type: "recognized", ...(await recognize(request.line)) };
+  }
+}
+
+// ONNX Runtime can only run one thing at a time in each worker.
+let previous: Promise<void> = Promise.resolve();
+self.addEventListener("message", (event: MessageEvent<{ id: number; request: OcrRequest }>) => {
+  const { id, request } = event.data;
+  previous = previous.then(async () => {
+    let reply: OcrReply;
+    try {
+      reply = { id, response: await respond(request) };
+    } catch (error) {
+      reply = { id, error: String(error) };
+    }
+    self.postMessage(reply);
+  });
+});

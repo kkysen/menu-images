@@ -10,7 +10,9 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
 ## How it works
 
 1. Tap the shutter (or pick a photo) to freeze a frame of the menu.
-2. PaddleOCR (PP-OCRv4, via `@gutenye/ocr-browser` and ONNX Runtime Web) reads the text on the phone itself.
+2. PaddleOCR's models read the text on the phone itself, with ONNX Runtime Web:
+   PP-OCRv4 finds the lines of text, and PP-OCRv5's model for the Latin alphabet reads them,
+   several at once in workers (`src/ocr.ts`).
    The text is saved, so the same picture is instant the next time.
 3. `src/dishes.ts` drops prices, section headers, and descriptions, keeping the dish names.
 4. `src/images.ts` finds a photo of each dish:
@@ -19,7 +21,7 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
    No API key or server needed.
 5. A photo appears next to each dish and in a list; tap one for a bigger photo and a description.
 
-The OCR models and runtime (about 30 MB) download the first time, then stay cached, so scanning works offline.
+The OCR models and runtime (about 27 MB) download the first time, then stay cached, so scanning works offline.
 
 ## Setup
 
@@ -29,11 +31,12 @@ npm install
 pre-commit install
 ```
 
-`npm install` also copies the OCR models and runtime into `public/` (`scripts/copy-assets.js`).
+`npm install` also downloads and copies the OCR models and runtime into `public/` (`scripts/copy-assets.js`).
 - `npm run dev`: serve locally (`--host`, so a phone on the same Wi-Fi can open it;
   the camera needs HTTPS there, so use "Photo" or the deployed site).
 - `npm run check`: type-check with `tsrs` and lint/format-check with `biome`.
-- `npm test`: test telling the flicker of a screen apart from a moving phone.
+- `npm test`: test what doesn't need a browser:
+  finding lines of text, choosing photos, and telling the flicker of a screen apart from a moving phone.
 - `npm run build`: build into `dist/`.
 
 The version in the corner is `major.minor` from `package.json`, then the number of commits.
