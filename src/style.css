@@ -144,6 +144,17 @@ body {
   pointer-events: none;
 }
 
+#update {
+  margin-bottom: 6px;
+  color: var(--fg);
+  font-size: 14px;
+  pointer-events: auto;
+}
+
+#update button {
+  min-height: 32px;
+}
+
 #version {
   flex: none;
   margin-left: auto;

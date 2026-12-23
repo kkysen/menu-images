@@ -1,13 +1,9 @@
 import "./style.css";
-import { registerSW } from "virtual:pwa-register";
 import { describeCamera, openCamera, takePicture } from "./camera";
 import { type Dish, findDishes } from "./dishes";
 import { type DishInfo, lookUpDish } from "./images";
+import { offerUpdates } from "./update";
 import { showVersion } from "./version";
-
-// Check for a new version at every launch, and reload into it as soon as it's downloaded,
-// rather than running the saved old version until the app is next opened.
-registerSW({ immediate: true });
 
 // Loaded separately, since the OCR library bundles OpenCV and is over 10 MB.
 const ocr = import("./ocr");
@@ -236,6 +232,7 @@ details.addEventListener("click", (event) => {
 });
 
 showVersion(element<HTMLDetailsElement>("version"));
+offerUpdates(element<HTMLDivElement>("update"), element<HTMLButtonElement>("reload"));
 void startCamera();
 ocr
   .then(({ loadOcr }) => loadOcr())

@@ -21,7 +21,8 @@ export default defineConfig({
   plugins: [
     latin1JsClipper(),
     VitePWA({
-      registerType: "autoUpdate",
+      // `src/update.ts` registers the service worker, and offers new versions.
+      injectRegister: false,
       manifest: {
         name: "Menu Images",
         short_name: "Menu Images",
@@ -37,6 +38,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // So that the OCR models are cached on the first visit, not just once the app is reopened.
+        clientsClaim: true,
         // The OCR script bundles OpenCV, so it's over the 2 MiB default; precache it anyway, for offline use.
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         globPatterns: ["**/*.{js,css,html,svg,png}"],
