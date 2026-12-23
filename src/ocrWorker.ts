@@ -7,7 +7,7 @@ export type OcrRequest =
   | { type: "load"; base: string; wasm: Blob; reader: ReaderAssets; detector?: Blob }
   | { type: "loadAlphabet"; alphabet: string; reader?: ReaderAssets }
   | { type: "detect"; image: ImageBitmap }
-  | { type: "recognize"; line: ImageBitmap; alphabet: string };
+  | { type: "recognize"; line: ImageBitmap; alphabet: string; contrast?: boolean };
 export type OcrResponse =
   | { type: "loaded" }
   | { type: "detected"; boxes: TextBox[] }
@@ -123,11 +123,19 @@ async function detect(image: ImageBitmap): Promise<TextBox[]> {
   }));
 }
 
-async function recognize(line: ImageBitmap, alphabet: string) {
+async function recognize(line: ImageBitmap, alphabet: string, contrast = false) {
   const recognizer = recognizers.get(alphabet);
   const { width, height } = line;
   const half = [0.5, 0.5, 0.5] as const;
-  const input = toTensor(pixelsOf(line, width, height), width, height, half, half);
+  const pixels = pixelsOf(line, width, height);
+  if (contrast) {
+    // Dark boards have pale strokes. Give those the same polarity as ink on paper.
+    let sum = 0;
+    for (let i = 1; i < pixels.length; i += 4) sum += pixels[i] ?? 0;
+    const gain = sum < 128 * width * height ? -1.7 : 2;
+    for (let i = 0; i < pixels.length; i++) pixels[i] = ((pixels[i] ?? 0) - 128) * gain + 128;
+  }
+  const input = toTensor(pixels, width, height, half, half);
   const { data, dims } = await run(recognizer?.session, input);
   const [, steps = 0, choices = 0] = dims;
   let text = "";
@@ -166,7 +174,10 @@ async function respond(request: OcrRequest): Promise<OcrResponse> {
     case "detect":
       return { type: "detected", boxes: await detect(request.image) };
     case "recognize":
-      return { type: "recognized", ...(await recognize(request.line, request.alphabet)) };
+      return {
+        type: "recognized",
+        ...(await recognize(request.line, request.alphabet, request.contrast)),
+      };
   }
 }
 

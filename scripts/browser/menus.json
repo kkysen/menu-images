@@ -2,7 +2,7 @@
   {
     "file": "innout.jpg",
     "sha256": "2ed0efa32fc62c087e4d25cab66862cb59761b8fbcb960d9adc8e0212c8292b3",
-    "minimum": 12,
+    "minimum": 13,
     "url": "https://upload.wikimedia.org/wikipedia/commons/6/6f/In-N-Out_Menu.jpg",
     "dishes": [
       "Double-Double",
@@ -83,7 +83,7 @@
   {
     "file": "rizpai.jpg",
     "sha256": "1152722f61ea191d28bdc3be0abb8b13f013bdf46f11626b87f2885e5e9c0bf3",
-    "minimum": 7,
+    "minimum": 9,
     "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Menu_du_jour_d%27un_restaurant_asiatique_lyonnais_en_2017.jpg",
     "dishes": [
       "Nems porc ou poulet",
@@ -100,7 +100,7 @@
   {
     "file": "canard.jpg",
     "sha256": "2c764bab23ac0dbfe5d1d4f82cacf10a8d8ab3b640272c511bc0448bb4ecd084",
-    "minimum": 0,
+    "minimum": 3,
     "url": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Le_Canard_press%C3%A9_%28restaurant%29_-_menu_de_restaurant.jpg",
     "dishes": [
       "Dorade royale meunière",

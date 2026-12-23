@@ -22,6 +22,34 @@ test("keeps the vowels at the end of Thai and Hindi names", () => {
   assert.deepEqual(names("ส้มตำ ฿80", "น้ำ", "दाल मखनी ₹250"), ["ส้มตำ", "น้ำ", "दाल मखनी"]);
 });
 
+test("recognizes lowercase names after a bullet", () => {
+  assert.deepEqual(names("* gambas flambées à l’anis", "• saag paneer", "* served with rice"), [
+    "gambas flambées à l’anis",
+    "saag paneer",
+  ]);
+});
+
+test("ignores a centered title and transfers a caption's price to its dish", () => {
+  const dishes = findDishes([
+    line("Today's menu", 110, 0, 24),
+    line("* Fish of the day with greens 28,60", 0, 64, 30),
+    line("Burger Steak 180g, lard, cheese", 0, 120, 30),
+    line("Tomato and onion", 36, 146, 18),
+    line("17,50", 240, 146, 20),
+    line("Shakes", 0, 200, 30),
+    line("Chocolate, vanilla", 70, 206, 18),
+    line("4.50", 280, 204, 20),
+  ]);
+  assert.deepEqual(
+    dishes.map(({ name, price }) => [name, price]),
+    [
+      ["Fish of the day with greens", "28,60"],
+      ["Burger Steak", "17,50"],
+      ["Shakes", "4.50"],
+    ],
+  );
+});
+
 test("ignores headers, prices, and descriptions", () => {
   assert.deepEqual(
     names("Appetizers", "メニュー", "12.50", "served with rice", "Fresh, hot, and good."),

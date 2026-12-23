@@ -101,9 +101,9 @@ const TRAILING_PRICE = new RegExp(
 const SERVINGS = new RegExp(String.raw`(?:^|\s+|(?<=[)）]))[x×]\s*\d{1,2}(?=\s+${PRICE}$|$)`, "iu");
 /** Scripts whose words aren't spaced apart, or where a letter says more than in the Latin one. */
 const SHORT_WORDS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-const ITEM_NUMBER = /^(?:#?\d{1,3}\s*[.):]\s*|[a-z]\)\s*|\d{1,3}\s+(?=\p{Lu}))/u;
+const ITEM_MARKER = /^(?:#?\d{1,3}\s*[.):]\s*|[a-z]\)\s*|\d{1,3}\s+(?=\p{Lu})|[•*]\s+)/u;
 const BOILERPLATE =
-  /^(?:(?:x-?)?(?:sm|med|lg|xl)|fresh|ordering|classic or diet|plat de jour|.*\b(?:and|or|with|of|et|de|aux))$/iu;
+  /^(?:(?:x-?)?(?:sm|med|lg|xl)|fresh|ordering|classic or diet|plat de jour|as .+ as|.*\b(?:and|or|with|of|et|de|aux))$/iu;
 const NOTE =
   /^(?:as a meal|gift cards?|served with|choice of|add(?:itional)?|includes?|we serve|please|all (?:entrees|dishes|prices)|formules?|avec|aux|with)\b|^entr\p{L}{1,3}\s*\+/iu;
 
@@ -116,27 +116,33 @@ export type Dish = {
   price?: string;
 };
 
-type Row = Dish & { numbered: boolean; sentence: boolean; priceLeft?: number };
+type Row = Dish & { numbered: boolean; sentence: boolean; priceLeft?: number; toppings: boolean };
+
+/** Preserve the numbers in names like "Chicken 65" even if the price was detected separately. */
+export function trailingPrice(text: string): string | undefined {
+  if (/^(?:.*\b)?(?:chicken|gobi|paneer|mushroom|vegetable|prawn|fish|veg)\s*65$/i.test(text)) {
+    return undefined;
+  }
+  return TRAILING_PRICE.exec(text)?.[1];
+}
 
 function parseRow(line: TextLine): Row {
   const original = line.text.trim().replace(/\s+/g, " ");
   // Remove the serving count first so "x 6 $11" isn't read as a price with cents.
   let text = original.replace(SERVINGS, "");
   const counted = text !== original;
-  const numbered = ITEM_NUMBER.test(text);
-  text = text.replace(ITEM_NUMBER, "");
-  // Preserve the numbers in names like "Chicken 65" even if the price was detected separately.
-  const price = /^(?:.*\b)?(?:chicken|gobi|paneer|mushroom|vegetable|prawn|fish|veg)\s*65$/i.test(
-    text,
-  )
-    ? undefined
-    : TRAILING_PRICE.exec(text)?.[1];
+  const numbered = ITEM_MARKER.test(text);
+  text = text.replace(ITEM_MARKER, "");
+  const price = trailingPrice(text);
   if (price) {
     text = text.slice(0, -price.length).trim();
   }
   // A parenthesis can continue onto the next line, ending the first line in a comma.
   // A serving count after it describes the order, even when OCR drops the space.
   if (counted) text = text.replace(/\s*[(（][^)）]*[)）]$/u, "");
+  // A weight followed by a comma often starts a list of toppings that wraps to the next line.
+  const weight = /\s+\d{2,4}\s*\p{L}{1,3}\s*,\s*\p{L}/u.exec(text);
+  if (weight) text = text.slice(0, weight.index);
   text = text
     .replace(/\s*[(（][^)）]*\s(?:and|et)\s[^)）]*[)）]$/iu, "")
     .replace(/[(（][^)）]*(?:\p{Nd}|[,;])[^)）]*[)）]|[(（](?:v|vg|gf|vegan|spicy)[)）]/giu, " ")
@@ -148,7 +154,7 @@ function parseRow(line: TextLine): Row {
     .replace(/\s+/g, " ")
     .replace(/^[^\p{L}\p{Nd}]+|[^\p{L}\p{M}\p{Nd})）]+$/gu, "")
     .trim();
-  return { line, name, numbered, sentence, ...(price && { price }) };
+  return { line, name, numbered, sentence, toppings: !!weight, ...(price && { price }) };
 }
 
 const middle = ({ box }: TextLine) => box.top + box.height / 2;
@@ -267,11 +273,23 @@ function findHeaders(rows: Row[], normalSize: number): Set<Row> {
   const skipCapitals =
     cased.filter(({ name }) => !isAllCapitals(name)).length >= cased.length * 0.6;
   return new Set(
-    rows.filter(({ name, price, numbered, line }) => {
+    rows.filter(({ name, price, numbered, line }, i) => {
       if (price) {
         return false;
       }
       if (NON_DISHES.has(name.toLowerCase())) {
+        return true;
+      }
+      // A centered title above a marked list can be in ordinary mixed case.
+      const next = rows[i + 1];
+      if (
+        i === 0 &&
+        !numbered &&
+        next?.numbered &&
+        next.line.box.width > 1.5 * line.box.width &&
+        Math.abs(center(next.line) - center(line)) < line.size &&
+        next.line.box.top > line.box.top + line.box.height + line.size / 2
+      ) {
         return true;
       }
       return (
@@ -294,7 +312,7 @@ function findHeaders(rows: Row[], normalSize: number): Set<Row> {
 function findDescriptions(rows: Row[], headers: ReadonlySet<Row>): Set<Row> {
   const descriptions = new Set<Row>();
   for (const row of rows) {
-    if (row.price || row.numbered || headers.has(row)) {
+    if ((row.price && row.priceLeft === undefined) || row.numbered || headers.has(row)) {
       continue;
     }
     const { line } = row;
@@ -305,10 +323,26 @@ function findDescriptions(rows: Row[], headers: ReadonlySet<Row>): Set<Row> {
         return false;
       }
       const down = middle(line) - middle(above);
+      const gap = box.left - above.box.left - above.box.width;
+      const beside = Math.abs(down) < size / 2 && gap > -size && gap < 2 * size;
+      const under =
+        down > 0 &&
+        down < 1.3 * above.size &&
+        Math.abs(above.box.left - box.left) < 1.5 * above.size;
+      if (row.price) {
+        if (size >= 0.7 * above.size) return false;
+        // A price can be closer to a small caption than to the name.
+        if (under && other.price && (row.priceLeft ?? 0) > (other.priceLeft ?? Infinity))
+          return true;
+        if (!other.price && (beside || (under && other.toppings))) {
+          other.price = row.price;
+          return true;
+        }
+        return false;
+      }
       const continues = descriptions.has(other) && size < 1.2 * above.size;
       if (Math.abs(down) < size / 2) {
-        const gap = box.left - above.box.left - above.box.width;
-        return (continues || size < 0.72 * above.size) && gap > -size && gap < 2 * size;
+        return (continues || size < 0.72 * above.size) && beside;
       }
       return (
         down > size / 2 &&
@@ -324,7 +358,8 @@ function findDescriptions(rows: Row[], headers: ReadonlySet<Row>): Set<Row> {
   return descriptions;
 }
 
-/** A damaged initial sometimes looks like a digit, as in "2Ocken Curry" under CHICKEN.
+/**
+ * A damaged initial sometimes looks like a digit, as in "2Ocken Curry" under CHICKEN.
  * Only restore a word from this heading when most of its letters are still there.
  */
 function repairInitial({ name, line }: Dish, heading: string): string {

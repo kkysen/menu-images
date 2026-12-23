@@ -4,9 +4,11 @@ import {
   isUnsure,
   isWrittenIn,
   LATIN,
+  looksLatin,
   OTHER_ALPHABETS,
 } from "./alphabets";
 import type { OcrReply, OcrRequest, OcrResponse } from "./ocrWorker";
+import { betterReading, bulletCrop, type Crop, retryCrop } from "./reread";
 import { download, loadReader, type ReaderAssets } from "./readerAssets";
 import type { TextBox, TextLine } from "./textBoxes";
 
@@ -150,35 +152,47 @@ export async function readText(
   const lines = await recognizeAll(workers, canvas, boxes, alphabet, signal, (done) => {
     onProgress(`Reading line ${done} of ${boxes.length}`, 0.32 + 0.52 * (done / boxes.length));
   });
-  const unsure = [...lines.keys()].filter((i) => {
-    const [line, box] = [lines[i], boxes[i]];
-    return line && box && isUnsure(line, box.width / box.height);
-  });
+  let active = alphabet;
+  const unsure = new Set(
+    [...lines.keys()].filter((i) => {
+      const [line, box] = [lines[i], boxes[i]];
+      return line && box && isUnsure(line, box.width / box.height);
+    }),
+  );
   if (
     reader === "auto" &&
-    unsure.length >= Math.max(MIN_UNSURE_LINES, lines.length * MIN_UNSURE_SHARE)
+    unsure.size >= Math.max(MIN_UNSURE_LINES, lines.length * MIN_UNSURE_SHARE) &&
+    !looksLatin(lines.filter((_, i) => unsure.has(i)))
   ) {
-    const unsureBoxes = unsure.map((i) => boxes[i]).filter((box) => box !== undefined);
-    const other = await findAlphabet(workers, canvas, unsureBoxes, signal, (message) =>
+    const unsureBoxes = boxes.filter((_, i) => unsure.has(i));
+    const found = await findAlphabet(workers, canvas, unsureBoxes, signal, (message) =>
       onProgress(message, 0.85),
     );
-    if (other) {
-      onProgress(`Reading ${other.name}`, 0.88);
+    if (found) {
+      const { samples } = found;
+      active = found.alphabet;
+      onProgress(`Reading ${active.name}`, 0.88);
       // Also the lines that seemed only a little wrong, now that it's known that some are.
-      const again = [...lines.keys()].filter((i) => {
-        return unsure.includes(i) || (lines[i]?.confidence ?? 0) < CERTAIN;
+      const again = boxes.filter(
+        (box, i) => !samples.has(box) && (unsure.has(i) || (lines[i]?.confidence ?? 0) < CERTAIN),
+      );
+      const readAgain = await recognizeAll(workers, canvas, again, active, signal);
+      again.forEach((box, i) => {
+        const line = readAgain[i];
+        if (line) samples.set(box, line);
       });
-      const againBoxes = again.map((i) => boxes[i]).filter((box) => box !== undefined);
-      const readAgain = await recognizeAll(workers, canvas, againBoxes, other, signal);
-      again.forEach((i, j) => {
-        const line = readAgain[j];
-        const better = line && line.confidence > (lines[i]?.confidence ?? 0);
-        if (better || (line && isWrittenIn(other, [line]))) {
+      boxes.forEach((box, i) => {
+        const line = samples.get(box);
+        if (
+          line &&
+          (line.confidence > (lines[i]?.confidence ?? 0) || isWrittenIn(active, [line]))
+        ) {
           lines[i] = line;
         }
       });
     }
   }
+  await improveLines(workers, canvas, boxes, lines, active, signal);
   signal.throwIfAborted();
   if (alphabet !== LATIN && isWrittenIn(alphabet, lines)) {
     rememberAlphabet(alphabet);
@@ -193,7 +207,7 @@ async function findAlphabet(
   boxes: readonly TextBox[],
   signal: AbortSignal,
   onProgress: (status: string) => void,
-): Promise<Alphabet | undefined> {
+): Promise<{ alphabet: Alphabet; samples: Map<TextBox, TextLine> } | undefined> {
   // The longest lines say the most.
   const samples = boxes.toSorted((a, b) => b.width - a.width).slice(0, SAMPLES);
   for (const alphabet of likelyAlphabets()) {
@@ -205,10 +219,63 @@ async function findAlphabet(
     );
     if (isWrittenIn(alphabet, read)) {
       rememberAlphabet(alphabet);
-      return alphabet;
+      const results = new Map<TextBox, TextLine>();
+      samples.forEach((box, i) => {
+        const line = read[i];
+        if (line) results.set(box, line);
+      });
+      return { alphabet, samples: results };
     }
   }
   return undefined;
+}
+
+/** A second crop can separate tight handwriting. Avoid retrying the whole page on dense menus. */
+async function improveLines(
+  workers: readonly OcrWorker[],
+  canvas: HTMLCanvasElement,
+  boxes: readonly TextBox[],
+  lines: TextLine[],
+  alphabet: Alphabet,
+  signal: AbortSignal,
+) {
+  const size = Math.max(canvas.width, canvas.height);
+  const retries = boxes
+    .flatMap((box, i) => {
+      const line = lines[i];
+      if (!line || line.confidence >= CERTAIN) return [];
+      const crop = retryCrop(line, alphabet, size, lines);
+      return crop ? [{ i, box, line, crop }] : [];
+    })
+    .slice(0, 10);
+  let next = 0;
+  async function refine(worker: OcrWorker) {
+    for (let job = retries[next++]; job; job = retries[next++]) {
+      signal.throwIfAborted();
+      const { i, box, line, crop } = job;
+      const candidate = await recognize(worker, canvas, box, alphabet, crop);
+      if (betterReading(line, candidate, alphabet)) lines[i] = candidate;
+    }
+  }
+  await Promise.all(
+    (alphabet === LATIN ? workers : workers.slice(0, 1)).slice(0, retries.length).map(refine),
+  );
+  if (alphabet !== LATIN || !workers[0]) return;
+  for (const { i, box } of retries) {
+    signal.throwIfAborted();
+    const line = lines[i];
+    const crop = line && bulletCrop(line, lines);
+    if (!crop || !line) continue;
+    const trim = box.height / 2;
+    const inset = {
+      ...box,
+      x: box.x + trim / 2,
+      y: box.y + (trim / 2) * Math.tan(box.angle),
+      width: box.width - trim,
+    };
+    const next = await recognize(workers[0], canvas, inset, alphabet, crop);
+    if (betterReading(line, next, alphabet)) lines[i] = { ...next, box: line.box };
+  }
 }
 
 function savedAlphabets(): string[] {
@@ -291,7 +358,7 @@ async function recognizeAll(
       }
     };
     read(first).catch(reject);
-    for (const worker of rest) {
+    for (const worker of rest.slice(0, boxes.length - 1)) {
       // One that can't load the model only makes it slower.
       load(worker).then(() => read(worker).catch(reject), console.error);
     }
@@ -324,9 +391,13 @@ async function recognize(
   canvas: HTMLCanvasElement,
   box: TextBox,
   alphabet: Alphabet,
+  crop: Crop = { stretch: 1, height: 1, contrast: false },
 ): Promise<TextLine> {
   const scale = LINE_HEIGHT / box.height;
-  const width = Math.min(MAX_LINE_WIDTH, Math.max(LINE_HEIGHT, Math.round(box.width * scale)));
+  const width = Math.min(
+    MAX_LINE_WIDTH,
+    Math.max(LINE_HEIGHT, Math.round(box.width * scale * crop.stretch)),
+  );
   const lineCanvas = new OffscreenCanvas(width, LINE_HEIGHT);
   const context = lineCanvas.getContext("2d");
   if (!context) {
@@ -334,7 +405,7 @@ async function recognize(
   }
   context.imageSmoothingQuality = "high";
   context.translate(width / 2, LINE_HEIGHT / 2);
-  context.scale(width / box.width, scale);
+  context.scale(width / box.width, scale / crop.height);
   context.rotate(-box.angle);
   // Only the part around the line, since drawing all of a big picture for each line is slow.
   const reach = Math.hypot(box.width, box.height) / 2 + 2;
@@ -354,7 +425,10 @@ async function recognize(
     partHeight,
   );
   const line = lineCanvas.transferToImageBitmap();
-  const response = await worker.send({ type: "recognize", line, alphabet: alphabet.id }, [line]);
+  const response = await worker.send(
+    { type: "recognize", line, alphabet: alphabet.id, contrast: crop.contrast },
+    [line],
+  );
   if (response.type !== "recognized") {
     throw new Error("The text reader gave no text");
   }

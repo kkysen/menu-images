@@ -66,6 +66,22 @@ export function isUnsure({ text, confidence }: Reading, width: number): boolean 
 }
 
 /**
+ * Handwriting often gives several uncertain readings with whole Latin words in them.
+ * A different script mostly produces empty lines, stray symbols, or individual letters.
+ * Only count the uncertain lines, so a bilingual menu's English half can't hide the other one.
+ */
+export function looksLatin(uncertain: readonly Reading[]): boolean {
+  const words = uncertain.filter(
+    ({ text }) => /\p{Script=Latin}{4,}/u.test(text) && isMostly(LATIN, text),
+  );
+  return (
+    words.length >= 2 &&
+    words.length >= 0.65 * uncertain.length &&
+    uncertain.filter(({ text }) => !/\p{L}/u.test(text)).length < 2
+  );
+}
+
+/**
  * Whether these lines are in `alphabet`, from what its model read.
  * Letters that look alike don't count: a model that doesn't know Cyrillic is quite sure that "Борщ" is "bop".
  */

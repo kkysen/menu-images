@@ -41,6 +41,6 @@ export const languages: Record<string, { minimum: number; dishes: string[] }> = 
     minimum: 6,
     dishes: ["Μουσακάς", "Σουβλάκι", "Χωριάτικη σαλάτα", "Τζατζίκι", "Σπανακόπιτα", "Μπακλαβάς"],
   },
-  tamil: { minimum: 3, dishes: ["மசாலா தோசை", "இட்லி", "வடை", "சாம்பார்"] },
+  tamil: { minimum: 4, dishes: ["மசாலா தோசை", "இட்லி", "வடை", "சாம்பார்"] },
   telugu: { minimum: 3, dishes: ["మసాలా దోశ", "ఇడ్లీ", "బిర్యానీ", "పెసరట్టు"] },
 };
