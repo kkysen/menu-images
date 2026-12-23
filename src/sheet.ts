@@ -43,20 +43,28 @@ export function makeDraggable(sheet: HTMLElement, handle: HTMLButtonElement): ()
         handle.setAttribute("aria-expanded", "true");
       }
     }
+    drag = undefined;
   }
 
-  handle.addEventListener("pointerup", endDrag);
-  handle.addEventListener("pointercancel", () => {
-    endDrag();
-    drag = undefined;
-  });
+  function toggle() {
+    setLowered(!sheet.classList.contains("lowered"));
+  }
 
-  // A click also comes from the keyboard, and after a drag, which isn't one.
-  handle.addEventListener("click", () => {
-    const dragged = drag?.moved;
-    drag = undefined;
-    if (!dragged) {
-      setLowered(!sheet.classList.contains("lowered"));
+  handle.addEventListener("pointerup", () => {
+    const tapped = drag && !drag.moved;
+    endDrag();
+    if (tapped) {
+      toggle();
+    }
+  });
+  handle.addEventListener("pointercancel", endDrag);
+  // Otherwise the tap's click goes to whatever is under the finger once the sheet has moved, like a dish.
+  handle.addEventListener("touchend", (event) => event.preventDefault());
+
+  // Only from the keyboard or a screen reader: a tap soon after a drag doesn't always make a click.
+  handle.addEventListener("click", (event) => {
+    if (event.detail === 0) {
+      toggle();
     }
   });
 
