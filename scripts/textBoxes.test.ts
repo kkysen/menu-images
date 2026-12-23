@@ -1,6 +1,11 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { findTextBoxes, joinSplitLines, type TextBox } from "../src/textBoxes.ts";
+import {
+  findTextBoxes,
+  joinSplitLines,
+  restoreShortLines,
+  type TextBox,
+} from "../src/textBoxes.ts";
 
 /** A map with a tilted bar of text at each of `bars`. */
 function mapWith(size: number, bars: readonly TextBox[]): Float32Array {
@@ -46,6 +51,27 @@ test("ignores specks", () => {
     findTextBoxes(mapWith(50, [{ x: 20, y: 20, width: 2, height: 2, angle: 0 }]), 50, 50),
     [],
   );
+});
+
+test("recovers the full ink around a short name between other priced dishes", () => {
+  const fragment = { x: 36, y: 50, width: 7, height: 9, angle: 0 };
+  const name = { x: 58, y: 20, width: 60, height: 20, angle: 0 };
+  const price = { ...name, x: 160, y: 50, width: 26 };
+  const neighbors = [name, { ...name, y: 80 }, { ...price, y: 20 }];
+  const pixels = new Uint8ClampedArray(200 * 100 * 4);
+  const read = (boxes: TextBox[]) => restoreShortLines([fragment, ...boxes], pixels, 200, 100)[0];
+  const aligned = [...neighbors, price];
+  assert.deepEqual(read(aligned), fragment);
+  for (let y = 40; y < 60; y++) {
+    const row = 200 * y;
+    pixels.fill(255, 4 * (row + 30), 4 * (row + 42));
+    pixels.fill(255, 4 * (row + 46), 4 * (row + 58));
+  }
+  assert.deepEqual(read(aligned), { x: 44, y: 50, width: 40, height: 24, angle: 0 });
+  assert.deepEqual(read(neighbors), fragment);
+  assert.deepEqual(read([...aligned, { ...name, y: 50 }]), fragment);
+  pixels.fill(255);
+  assert.deepEqual(read(aligned), fragment);
 });
 
 test("joins a split line, but not columns, prices, or other lines", () => {

@@ -2,7 +2,7 @@ import { env, InferenceSession, Tensor } from "onnxruntime-web";
 import { LATIN } from "./alphabets";
 import type { ReaderAssets } from "./readerAssets";
 import { HEIGHT, prepareSample, scriptHints, WIDTH } from "./scriptHints";
-import { findTextBoxes, joinSplitLines, type TextBox } from "./textBoxes";
+import { findTextBoxes, joinSplitLines, restoreShortLines, type TextBox } from "./textBoxes";
 
 export type OcrRequest =
   | { type: "load"; base: string; wasm: Blob; reader: ReaderAssets; detector?: Blob }
@@ -118,7 +118,8 @@ async function detect(image: ImageBitmap): Promise<TextBox[]> {
   );
   const { data } = await run(detector, input);
   const [scaleX, scaleY] = [width / inputWidth, height / inputHeight];
-  return joinSplitLines(findTextBoxes(data, inputWidth, inputHeight)).map((box) => ({
+  const boxes = joinSplitLines(findTextBoxes(data, inputWidth, inputHeight));
+  return restoreShortLines(boxes, pixels, inputWidth, inputHeight).map((box) => ({
     x: box.x * scaleX,
     y: box.y * scaleY,
     width: box.width * scaleX,

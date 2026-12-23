@@ -137,6 +137,77 @@ function grow(box: TextBox): TextBox {
 }
 
 /**
+ * A short name can register as a single dot.
+ * Look for the rest of its ink only in an otherwise empty row of a column of names and prices.
+ * This also keeps bullets, accents inside larger boxes, and stray marks out of the gallery.
+ */
+export function restoreShortLines(
+  boxes: TextBox[],
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+): TextBox[] {
+  const size = boxes.map((box) => box.height).sort((a, b) => a - b)[Math.floor(boxes.length / 2)];
+  if (!size || boxes.length < 4) return boxes;
+  const lines = boxes.filter((box) => box.height > 0.7 * size && box.width > size);
+  return boxes.map((box) => {
+    if (box.width > 0.7 * size || box.height > 0.6 * size) return box;
+    const row = lines.filter((line) => Math.abs(line.y - box.y) < 0.7 * size);
+    if (
+      !row.some((line) => line.x > box.x + 4 * size) ||
+      row.some((line) => Math.abs(line.x - box.x) < line.width / 2 + 3 * size)
+    )
+      return box;
+    const aligned = lines.filter((line) => Math.abs(line.x - line.width / 2 - box.x) < size);
+    if (aligned.length < 2) return box;
+
+    const start = Math.round(box.x - size);
+    const end = Math.round(box.x + 3 * size);
+    const first = Math.round(box.y - 0.85 * size);
+    const last = Math.round(box.y + 0.85 * size);
+    if (start < 0 || first < 0 || end >= width || last >= height) return box;
+    // Compare each column to the paper just above the row.
+    // Reject textured backgrounds and ink cut off by this window.
+    const green = (x: number, y: number) => pixels[4 * (y * width + x) + 1] ?? 0;
+    const paper = green(start, first);
+    let left = end;
+    let right = start;
+    let top = last;
+    let bottom = first;
+    for (let x = start; x <= end; x++) {
+      if (right > start && x - right > 0.6 * size) break;
+      if (Math.abs(green(x, first) - paper) > 40) return box;
+      for (let y = first; y <= last; y++) {
+        if (Math.abs(green(x, y) - paper) < 65) continue;
+        left = Math.min(left, x);
+        right = x;
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    const ink = bottom - top + 1;
+    if (
+      left <= start ||
+      right >= end ||
+      bottom >= last ||
+      left > box.x ||
+      right < box.x ||
+      right - left < 0.7 * size ||
+      ink < 0.65 * size
+    )
+      return box;
+    const pad = Math.round(ink / 10);
+    return {
+      x: (left + right + 1) / 2,
+      y: (top + bottom + 1) / 2,
+      width: right - left + 1 + 6 * pad,
+      height: ink + 2 * pad,
+      angle: 0,
+    };
+  });
+}
+
+/**
  * Joins boxes that are next to each other on the same line, in case a line was split between words.
  * Boxes farther apart than that are different columns, or a dish and its price.
  */
