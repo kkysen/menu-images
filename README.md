@@ -11,6 +11,7 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
 
 1. Tap the shutter (or pick a photo) to freeze a frame of the menu.
 2. PaddleOCR (PP-OCRv4, via `@gutenye/ocr-browser` and ONNX Runtime Web) reads the text on the phone itself.
+   The text is saved, so the same picture is instant the next time.
 3. `src/dishes.ts` drops prices, section headers, and descriptions, keeping the dish names.
 4. `src/images.ts` finds a photo of each dish:
    its Wikipedia article's photo, else a Wikimedia Commons photo search,

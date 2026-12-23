@@ -4,6 +4,7 @@ import { describeCamera, openCamera, takePicture } from "./camera";
 import { type Dish, findDishes } from "./dishes";
 import { reduceFlicker } from "./flicker";
 import { type DishInfo, deleteOldLookups, lookUpDish } from "./images";
+import { loadText, pictureKey, saveText } from "./savedTexts";
 import { makeDraggable } from "./sheet";
 import { offerUpdates } from "./update";
 import { showVersion } from "./version";
@@ -112,7 +113,13 @@ async function scan() {
   await nextPaint();
   const start = performance.now();
   try {
-    dishes = findDishes(await (await ocr).readText(frame));
+    const key = await pictureKey(frame);
+    let lines = loadText(key);
+    if (!lines) {
+      lines = await (await ocr).readText(frame);
+      saveText(key, lines);
+    }
+    dishes = findDishes(lines);
   } catch (error) {
     console.error(error);
     setStatus("Could not read the menu. Try again.");
