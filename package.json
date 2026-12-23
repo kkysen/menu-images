@@ -13,6 +13,7 @@
     "dev": "vite --host",
     "build": "tsrs --noEmit && vite build",
     "preview": "vite preview --host",
+    "test": "node --test scripts/",
     "check": "tsrs --noEmit && biome check"
   },
   "dependencies": {

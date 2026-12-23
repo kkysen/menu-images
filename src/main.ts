@@ -2,6 +2,7 @@ import "./style.css";
 import { onBackButton } from "./backButton";
 import { describeCamera, openCamera, takePicture } from "./camera";
 import { type Dish, findDishes } from "./dishes";
+import { reduceFlicker } from "./flicker";
 import { type DishInfo, lookUpDish } from "./images";
 import { offerUpdates } from "./update";
 import { showVersion } from "./version";
@@ -44,8 +45,17 @@ async function startCamera() {
   try {
     stream = await openCamera();
     camera.srcObject = stream;
-    cameraInfo.textContent = describeCamera(stream);
+    const description = describeCamera(stream);
+    cameraInfo.textContent = description;
     setStatus("");
+    const [track] = stream.getVideoTracks();
+    if (track) {
+      void reduceFlicker(track, camera, (exposure) => {
+        cameraInfo.textContent = exposure
+          ? `${description} · ${exposure} for a screen`
+          : description;
+      });
+    }
   } catch (error) {
     console.error(error);
     // With the error, since it's the only way to tell why from a phone.

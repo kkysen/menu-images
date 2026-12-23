@@ -32,6 +32,7 @@ pre-commit install
 - `npm run dev`: serve locally (`--host`, so a phone on the same Wi-Fi can open it;
   the camera needs HTTPS there, so use "Photo" or the deployed site).
 - `npm run check`: type-check with `tsrs` and lint/format-check with `biome`.
+- `npm test`: test telling the flicker of a screen apart from a moving phone.
 - `npm run build`: build into `dist/`.
 
 The version in the corner is `major.minor` from `package.json`, then the number of commits.

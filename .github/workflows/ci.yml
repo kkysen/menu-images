@@ -25,6 +25,8 @@ jobs:
 
       - run: npm run check
 
+      - run: npm test
+
   # Publish the app, since the camera only works on a page served over HTTPS.
   pages:
     needs: check
