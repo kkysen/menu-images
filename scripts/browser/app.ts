@@ -20,7 +20,7 @@ export async function blockRemote(
 export async function testApp(run: (browser: Browser, url: string) => Promise<void>) {
   const build = resolve(process.env["BUILD_DIR"] ?? "dist");
   assert(await Bun.file(resolve(build, "index.html")).exists(), "Run `bun run build` first");
-  const prefix = "/menu-images-app/";
+  const prefix = "/menu-images/";
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,

@@ -10,7 +10,7 @@ export interface BuildInfo {
 /** `vite.config.ts` fills this in. */
 declare const __BUILD_INFO__: BuildInfo;
 
-const REPO_URL = "https://github.com/kkysen/menu-images-app";
+const REPO_URL = "https://github.com/kkysen/menu-images";
 
 /** Fills in the version in the corner, which opens to show the commit it was built from. */
 export function showVersion(details: HTMLDetailsElement) {

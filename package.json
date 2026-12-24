@@ -1,12 +1,12 @@
 {
-  "name": "menu-images-app",
+  "name": "menu-images",
   "private": true,
   "version": "0.1.0",
   "description": "Point your phone camera at a menu and see pictures of the dishes.",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kkysen/menu-images-app.git"
+    "url": "git+https://github.com/kkysen/menu-images.git"
   },
   "scripts": {
     "postinstall": "bun scripts/copy-assets.ts",

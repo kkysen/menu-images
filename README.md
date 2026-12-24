@@ -1,4 +1,4 @@
-# menu-images-app
+# menu-images
 
 Point your phone camera at a menu and see pictures of the dishes,
 like Google Translate's camera mode but for food photos.
