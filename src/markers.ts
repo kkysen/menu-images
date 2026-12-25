@@ -29,6 +29,7 @@ function overlap(a: Box, b: Box): boolean {
 /**
  * Where to put a round photo for each of `dishes`, right of its name and any price next to it,
  * as big as fits without covering any of `texts` or another dish's photo. All of them are in screen pixels.
+ * If there's no room after the price, they go before it.
  * On tightly spaced lines, photos zigzag so that each is big enough.
  * Zooming in spreads the text apart, so the photos grow. Those without enough room are `undefined`.
  * `pictureRight` is where the picture ends, which is past the screen when zoomed in.
@@ -42,6 +43,8 @@ export function placeMarkers(
   const starts = dishes.map((dish) => afterPrice(dish, texts));
   const obstacles = texts.map(shrink);
   const tight = new Set<number>();
+  /** Those without room after the name and price, and what to do if there's none before the price. */
+  const crowded = new Map<number, Spot | undefined>();
   const spots = dishes.map((dish, i): Spot | undefined => {
     const middle = dish.top + dish.height / 2;
     const start = starts[i] ?? dish.left + dish.width;
@@ -62,15 +65,17 @@ export function placeMarkers(
       return undefined;
     }
     if (biggest < MIN_SIZE) {
+      crowded.set(i, undefined);
       return undefined;
     }
     if (left + MIN_SIZE > pictureRight) {
-      // The name reaches the end of the picture, so moving the menu never makes room next to it.
-      return {
+      // It reaches the end of the picture, so moving the menu never makes room next to it.
+      crowded.set(i, {
         left: Math.min(left, pictureRight - MIN_SIZE),
         top: middle - MIN_SIZE / 2,
         size: MIN_SIZE,
-      };
+      });
+      return undefined;
     }
     for (let size = biggest; ; size = Math.max(MIN_SIZE, size - STEP)) {
       const box = { left, top: middle - size / 2, width: size, height: size };
@@ -80,25 +85,47 @@ export function placeMarkers(
         return { left, top: box.top, size };
       }
       if (size === MIN_SIZE) {
+        if (!cut) {
+          crowded.set(i, undefined);
+        }
         return undefined;
       }
     }
   });
   const taken = spots.filter((spot) => spot !== undefined);
-  for (const i of [...tight].toSorted((a, b) => (dishes[a]?.top ?? 0) - (dishes[b]?.top ?? 0))) {
+  const downward = (a: number, b: number) => (dishes[a]?.top ?? 0) - (dishes[b]?.top ?? 0);
+  function add(i: number, spot: Spot) {
+    // It keeps its place while it's cut off by the edge, so the others don't jump as the menu moves.
+    taken.push(spot);
+    if (spot.left >= screenWidth || spot.left + spot.size <= screenWidth) {
+      spots[i] = spot;
+    }
+  }
+  for (const i of [...tight].toSorted(downward)) {
     const dish = dishes[i];
     const start = starts[i];
     if (!dish || start === undefined) {
       continue;
     }
     const spot = zigzag(dish, start + GAP, obstacles, taken);
-    if (!spot || spot.left + spot.size > pictureRight) {
+    if (spot && spot.left + spot.size <= pictureRight) {
+      add(i, spot);
+    } else {
+      crowded.set(i, undefined);
+    }
+  }
+  for (const i of [...crowded.keys()].toSorted(downward)) {
+    const dish = dishes[i];
+    if (!dish) {
       continue;
     }
-    // It keeps its place while it's cut off by the edge, so the others don't jump as the menu moves.
-    taken.push(spot);
-    if (spot.left >= screenWidth || spot.left + spot.size <= screenWidth) {
-      spots[i] = spot;
+    const end = dish.left + dish.width;
+    const spot = zigzag(dish, end + GAP, obstacles, taken);
+    const last = crowded.get(i);
+    if (spot && spot.left + spot.size <= (starts[i] ?? end)) {
+      add(i, spot);
+    } else if (last) {
+      add(i, last);
     }
   }
   return spots;

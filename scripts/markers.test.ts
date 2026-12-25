@@ -69,3 +69,16 @@ test("opens at the top left, not at a higher column or a centered heading", () =
   assert.equal(openingDish([box(250, 70, 60, 10), box(60, 76, 40, 10), first]), first);
   assert.equal(openingDish([]), undefined);
 });
+
+test("puts photos before the price when there's no room after it", () => {
+  const dish = box(10, 100, 80, 20);
+  const price = box(130, 100, 40, 20);
+  const nextColumn = box(180, 100, 80, 20);
+  const crowded = placeMarkers([dish], [dish, price, nextColumn], 400, 400)[0];
+  assert.deepEqual([crowded?.left, crowded?.size], [94, 24]);
+  const atEdge = placeMarkers([dish], [dish, price], 400, 172)[0];
+  assert.deepEqual([atEdge?.left, atEdge?.size], [94, 24]);
+  // Without room on either side, one at the edge of the picture covers the end of the price.
+  const near = box(95, 100, 40, 20);
+  assert.equal(placeMarkers([dish], [dish, near], 400, 137)[0]?.left, 117);
+});
