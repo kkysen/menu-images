@@ -140,6 +140,7 @@ export function makeZoomable(
   window.addEventListener("resize", () => show(view));
 
   return {
+    show,
     reset() {
       lastTap = undefined;
       show(WHOLE);

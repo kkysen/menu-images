@@ -80,6 +80,10 @@ body:is(.scanning, .filming) {
     0 0 0 1px var(--tomato);
 }
 
+#overlay .marker.no-room {
+  visibility: hidden;
+}
+
 #overlay .marker.missing {
   display: grid;
   place-items: center;

@@ -67,6 +67,10 @@ async function checkGallery(page: Page, sample: string) {
   await page.locator("#search").fill("");
   await click("#grid");
   if (await page.locator("#show-photo").isVisible()) await click("#show-photo");
+  // The menu may have opened zoomed in, for its photos to be big enough.
+  await click("#overlay .marker:visible");
+  await click("#details .close");
+  await click("#zoom-fit");
   await click("#zoom-in");
   await page.locator("#zoom-fit", { hasText: "150%" }).waitFor();
   await click("#zoom-fit");
@@ -74,7 +78,7 @@ async function checkGallery(page: Page, sample: string) {
   assert(await page.locator("#overlay").isHidden());
   await click("#pins");
   await checkLayout(page, "photo");
-  await click("#overlay .marker");
+  await click("#overlay .words");
   await click("#edit");
   await page.locator("#dish-name").fill("Tiramisu");
   await click("#edit-form [type=submit]");

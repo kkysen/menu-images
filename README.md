@@ -40,6 +40,7 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
    tap one, or its name on the menu, for a bigger photo and a description.
    A small icon marks a dish without a photo.
    Phones show the menu first, then whichever of the two was chosen last.
+   Menus with small text open zoomed in, and photos without enough room show up when zooming in further.
    `src/photos.ts` loads the photos on screen first, a few at a time, since Wikimedia limits requests.
    Dishes can be searched, saved, added, removed, and renamed if they were misread.
    Pinching or double tapping zooms only the menu (`src/zoom.ts`).

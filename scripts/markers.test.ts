@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "bun:test";
-import { type Box, placeMarkers } from "../src/markers.ts";
+import { type Box, openingDish, openingScale, placeMarkers } from "../src/markers.ts";
 
 const box = (left: number, top: number, width: number, height: number): Box => ({
   left,
@@ -11,9 +11,9 @@ const box = (left: number, top: number, width: number, height: number): Box => (
 
 test("makes photos as small as a tight list needs", () => {
   const dishes = Array.from({ length: 5 }, (_, i) => box(10, 20 * i, 100, 18));
-  const spots = placeMarkers(dishes, dishes, 400);
+  const spots = placeMarkers(dishes, dishes, 400, 400);
   assert.deepEqual(
-    spots.map(({ size }) => size),
+    spots.map((spot) => spot?.size),
     [20, 20, 20, 20, 20],
   );
 });
@@ -22,7 +22,7 @@ test("doesn't cover prices or descriptions", () => {
   const dish = box(10, 100, 80, 20);
   const price = box(100, 100, 15, 20);
   const description = box(10, 122, 300, 16);
-  const [spot] = placeMarkers([dish], [dish, price, description], 400);
+  const [spot] = placeMarkers([dish], [dish, price, description], 400, 400);
   assert.ok(spot);
   assert.ok(spot.left >= 115);
   assert.ok(spot.top + spot.size <= 126);
@@ -31,6 +31,35 @@ test("doesn't cover prices or descriptions", () => {
 
 test("keeps photos on the screen", () => {
   const dish = box(10, 100, 380, 20);
-  const [spot] = placeMarkers([dish], [dish], 400);
+  const [spot] = placeMarkers([dish], [dish], 400, 400);
   assert.ok(spot && spot.left + spot.size <= 400);
+});
+
+test("leaves out photos that would be too small", () => {
+  const dishes = Array.from({ length: 5 }, (_, i) => box(10, 12 * i, 100, 10));
+  assert.deepEqual(placeMarkers(dishes, dishes, 400, 400), Array(5).fill(undefined));
+});
+
+test("doesn't cover a name that continues off the screen", () => {
+  const dish = box(300, 100, 150, 20);
+  assert.equal(placeMarkers([dish], [dish], 400, 900)[0]?.left, 454);
+  const cut = box(300, 100, 90, 20);
+  assert.equal(placeMarkers([cut], [cut], 400, 900)[0], undefined);
+});
+
+test("zooms in on small text until the photos are clear", () => {
+  const list = (gap: number) =>
+    Array.from({ length: 9 }, (_, i) => box(10, gap * i, 4 * gap, gap - 2));
+  assert.equal(openingScale(list(30), list(30), 400), 1);
+  const scale = openingScale(list(10), list(10), 400);
+  assert(scale >= 2.4 && scale < 3);
+  // Long names have to fit on the screen too.
+  const long = list(10).map((name) => ({ ...name, width: 300 }));
+  assert(openingScale(long, long, 400) < 1.3);
+});
+
+test("opens at the top left, not at a higher column or a centered heading", () => {
+  const first = box(10, 90, 60, 10);
+  assert.equal(openingDish([box(250, 70, 60, 10), box(60, 76, 40, 10), first]), first);
+  assert.equal(openingDish([]), undefined);
 });

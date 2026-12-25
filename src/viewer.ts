@@ -1,6 +1,6 @@
 import type { Dish } from "./dishes";
 import { element, icon, pressed } from "./dom";
-import { type Box, placeMarkers } from "./markers";
+import { type Box, openingDish, openingScale, placeMarkers } from "./markers";
 import { keepInside, makeZoomable, type View } from "./zoom";
 
 export const frame = element<HTMLCanvasElement>("frame");
@@ -13,10 +13,16 @@ const zoomOut = element<HTMLButtonElement>("zoom-out");
 type Pin = { marker: HTMLButtonElement; words: HTMLButtonElement; photo: HTMLImageElement };
 /** Big enough to notice, without drawing attention away from the photos. */
 const MISSING_SIZE = 24;
+/** How far from the corner of the screen the first dish is when zoomed in, with room for its heading. */
+const OPENING_MARGIN = { x: 12, y: 60 };
+/** Beside the gallery, the whole menu is shown, since the gallery has bigger photos. */
+const alone = matchMedia("(max-width: 860px)");
 const placed = new Map<Dish, Pin>();
 let textBoxes: readonly Box[] = [];
 let view: View = { scale: 1, x: 0, y: 0 };
 let painting = false;
+/** Whether the menu hasn't been shown since it was read. It can start behind the gallery. */
+let unopened = false;
 
 function frameArea() {
   const width = viewer.clientWidth;
@@ -43,6 +49,30 @@ const zoom = makeZoomable(
   },
 );
 
+/** Starts at the first dish, zoomed in if the photos would be too small. */
+function openMenu(area: ReturnType<typeof frameArea>) {
+  unopened = false;
+  if (!alone.matches) {
+    return;
+  }
+  const onScreen = (box: Box) => ({
+    left: area.left + box.left * area.scale,
+    top: area.top + box.top * area.scale,
+    width: box.width * area.scale,
+    height: box.height * area.scale,
+  });
+  const dishes = [...placed.keys()].map(({ line }) => onScreen(line.box));
+  const scale = openingScale(dishes, textBoxes.map(onScreen), area.width);
+  const first = openingDish(dishes);
+  if (first) {
+    zoom.show({
+      scale,
+      x: OPENING_MARGIN.x - first.left * scale,
+      y: OPENING_MARGIN.y - first.top * scale,
+    });
+  }
+}
+
 function scheduleLayout() {
   if (painting) {
     return;
@@ -53,6 +83,9 @@ function scheduleLayout() {
     const area = frameArea();
     if (!area.width || !area.height) {
       return;
+    }
+    if (unopened && placed.size) {
+      openMenu(area);
     }
     frame.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
     fit.textContent = `${Math.round(view.scale * 100)}%`;
@@ -69,14 +102,23 @@ function scheduleLayout() {
       height: box.height * scale,
     });
     const boxes = [...placed.keys()].map(({ line }) => onScreen(line.box));
-    const spots = placeMarkers(boxes, textBoxes.map(onScreen), area.width);
+    const spots = placeMarkers(
+      boxes,
+      textBoxes.map(onScreen),
+      area.width,
+      view.x + area.right * view.scale,
+    );
     [...placed.values()].forEach(({ marker, words }, i) => {
       const box = boxes[i];
       const spot = spots[i];
-      if (!box || !spot) {
+      if (!box) {
         return;
       }
       position(words, box.left, box.top, box.width, box.height);
+      marker.classList.toggle("no-room", !spot);
+      if (!spot) {
+        return;
+      }
       const missing = marker.classList.contains("missing");
       const size = missing ? Math.min(spot.size, MISSING_SIZE) : spot.size;
       position(marker, spot.left, spot.top + (spot.size - size) / 2, size, size);
@@ -95,6 +137,7 @@ export function resetViewer(boxes: readonly Box[] = []) {
   placed.clear();
   textBoxes = boxes;
   overlay.hidden = false;
+  unopened = boxes.length > 0;
   pins.disabled = boxes.length === 0;
   pressed(pins, true);
   zoom.reset();
