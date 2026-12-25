@@ -1,5 +1,11 @@
 export type Box = { left: number; top: number; width: number; height: number };
-export type Spot = { left: number; top: number; size: number };
+export type Spot = {
+  left: number;
+  top: number;
+  size: number;
+  /** Whether the lines are too close together for photos to be above each other. */
+  tight?: boolean;
+};
 
 /** Bigger than this and photos hide too much of the menu. */
 const MAX_SIZE = 56;
@@ -23,6 +29,7 @@ function overlap(a: Box, b: Box): boolean {
 /**
  * Where to put a round photo for each of `dishes`, right of its name and any price next to it,
  * as big as fits without covering any of `texts` or another dish's photo. All of them are in screen pixels.
+ * On tightly spaced lines, photos zigzag so that each is big enough.
  * Zooming in spreads the text apart, so the photos grow. Those without enough room are `undefined`.
  * `pictureRight` is where the picture ends, which is past the screen when zoomed in.
  */
@@ -34,7 +41,8 @@ export function placeMarkers(
 ): (Spot | undefined)[] {
   const starts = dishes.map((dish) => afterPrice(dish, texts));
   const obstacles = texts.map(shrink);
-  return dishes.map((dish, i) => {
+  const tight = new Set<number>();
+  const spots = dishes.map((dish, i): Spot | undefined => {
     const middle = dish.top + dish.height / 2;
     const start = starts[i] ?? dish.left + dish.width;
     // Half of the way to the next dishes' photos each.
@@ -44,10 +52,18 @@ export function placeMarkers(
       return i !== j && beside && apart > 0 ? apart : MAX_SIZE;
     });
     const biggest = Math.min(MAX_SIZE, ...room);
+    const left = start + GAP;
+    // Any closer together, and two columns of photos aren't enough.
+    if (biggest < CLEAR_SIZE / 2) {
+      return undefined;
+    }
+    if (biggest < CLEAR_SIZE && left + CLEAR_SIZE <= pictureRight) {
+      tight.add(i);
+      return undefined;
+    }
     if (biggest < MIN_SIZE) {
       return undefined;
     }
-    const left = start + GAP;
     if (left + MIN_SIZE > pictureRight) {
       // The name reaches the end of the picture, so moving the menu never makes room next to it.
       return {
@@ -68,6 +84,51 @@ export function placeMarkers(
       }
     }
   });
+  const taken = spots.filter((spot) => spot !== undefined);
+  for (const i of [...tight].toSorted((a, b) => (dishes[a]?.top ?? 0) - (dishes[b]?.top ?? 0))) {
+    const dish = dishes[i];
+    const start = starts[i];
+    if (!dish || start === undefined) {
+      continue;
+    }
+    const spot = zigzag(dish, start + GAP, obstacles, taken);
+    if (!spot || spot.left + spot.size > pictureRight) {
+      continue;
+    }
+    // It keeps its place while it's cut off by the edge, so the others don't jump as the menu moves.
+    taken.push(spot);
+    if (spot.left >= screenWidth || spot.left + spot.size <= screenWidth) {
+      spots[i] = spot;
+    }
+  }
+  return spots;
+}
+
+/** The first place right of a dish that's clear of the text and of the photos in `taken`. */
+function zigzag(
+  dish: Box,
+  start: number,
+  obstacles: readonly Box[],
+  taken: readonly Spot[],
+): Spot | undefined {
+  const middle = dish.top + dish.height / 2;
+  for (const size of [CLEAR_SIZE, MIN_SIZE]) {
+    const top = middle - size / 2;
+    const near = taken
+      .map((spot) => ({ left: spot.left, top: spot.top, width: spot.size, height: spot.size }))
+      .filter((box) => box.top < top + size && top < box.top + box.height);
+    const lefts = [start, ...near.map((box) => box.left + box.width + GAP / 2)]
+      // Further away, it isn't clear which dish it's for.
+      .filter((left) => left >= start && left <= start + 2 * CLEAR_SIZE)
+      .toSorted((a, b) => a - b);
+    for (const left of lefts) {
+      const box = { left, top, width: size, height: size };
+      if (![...near, ...obstacles].some((other) => overlap(other, box))) {
+        return { left, top, size, tight: true };
+      }
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -94,7 +155,10 @@ export function openingScale(
       height: height * scale,
     });
     const spots = placeMarkers(dishes.map(zoomed), texts.map(zoomed), Infinity, Infinity);
-    if (2 * spots.filter((spot) => spot && spot.size >= CLEAR_SIZE).length >= dishes.length) {
+    if (
+      2 * spots.filter((spot) => spot && !spot.tight && spot.size >= CLEAR_SIZE).length >=
+      dishes.length
+    ) {
       return scale;
     }
   }

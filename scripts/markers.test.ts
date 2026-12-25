@@ -9,12 +9,18 @@ const box = (left: number, top: number, width: number, height: number): Box => (
   height,
 });
 
-test("makes photos as small as a tight list needs", () => {
+test("zigzags photos on tightly spaced lines", () => {
   const dishes = Array.from({ length: 5 }, (_, i) => box(10, 20 * i, 100, 18));
   const spots = placeMarkers(dishes, dishes, 400, 400);
   assert.deepEqual(
-    spots.map((spot) => spot?.size),
-    [20, 20, 20, 20, 20],
+    spots.map((spot) => [spot?.left, spot?.size]),
+    [114, 140, 114, 140, 114].map((left) => [left, 24]),
+  );
+  // One that's cut off by the edge doesn't move the others.
+  const cut = placeMarkers(dishes, dishes, 150, 400);
+  assert.deepEqual(
+    cut.map((spot) => spot?.left),
+    [114, undefined, 114, undefined, 114],
   );
 });
 
@@ -36,7 +42,7 @@ test("keeps photos on the screen", () => {
 });
 
 test("leaves out photos that would be too small", () => {
-  const dishes = Array.from({ length: 5 }, (_, i) => box(10, 12 * i, 100, 10));
+  const dishes = Array.from({ length: 5 }, (_, i) => box(10, 8 * i, 100, 7));
   assert.deepEqual(placeMarkers(dishes, dishes, 400, 400), Array(5).fill(undefined));
 });
 
