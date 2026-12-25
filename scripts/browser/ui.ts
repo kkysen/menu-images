@@ -38,6 +38,12 @@ async function checkGallery(page: Page, sample: string) {
     return images.length === 6 && [...images].every((image) => image.naturalWidth > 0);
   });
   assert.equal(await page.locator("#overlay img:not([hidden])").count(), 6);
+  if (await page.locator("#switch-view").isVisible()) {
+    assert(await page.locator("#document").isVisible(), "The menu photo must be shown first");
+    assert(await page.locator("#results").isHidden(), "The dishes must be behind the switch");
+    await checkLayout(page, `menu-${sample}`);
+    await click("#show-dishes");
+  }
   await checkLayout(page, `results-${sample}`);
   await click("#dish-list .open-dish");
   await checkLayout(page, `details-${sample}`);
@@ -82,7 +88,27 @@ async function checkGallery(page: Page, sample: string) {
   await click("#edit");
   await click("#remove");
   assert.equal(await cards.count(), 6);
+  if (await page.locator("#show-photo").isVisible()) await checkSavedView(page, sample);
   await click("#new-scan");
+}
+
+/** The last view chosen is kept for the next scan and the next visit. */
+async function checkSavedView(page: Page, sample: string) {
+  for (const [button, shown, hidden] of [
+    ["#show-photo", "#document", "#results"],
+    ["#show-dishes", "#results", "#document"],
+  ] as const) {
+    await page.locator(button).click();
+    for (const next of ["scan", "visit"]) {
+      if (next === "scan") await page.locator("#new-scan").click();
+      else await page.reload();
+      await page.locator(`[data-sample="${sample}"]`).click();
+      await page.locator("#switch-view").waitFor();
+      assert(await page.locator(shown).isVisible(), `${shown} is hidden after a new ${next}`);
+      assert(await page.locator(hidden).isHidden(), `${hidden} is shown after a new ${next}`);
+      assert.equal(await page.locator(button).getAttribute("aria-pressed"), "true");
+    }
+  }
 }
 
 await testApp(async (browser, url) => {

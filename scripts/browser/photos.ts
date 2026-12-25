@@ -77,7 +77,7 @@ await testApp(async (browser, url) => {
   const menu = { name: "menu.png", mimeType: "image/png", buffer: await drawMenu(page) };
   async function scan() {
     await page.locator("#upload").setInputFiles(menu);
-    await page.locator("#results:visible, #recovery:visible").waitFor({ timeout: 120000 });
+    await page.locator("#switch-view:visible, #recovery:visible").waitFor({ timeout: 120000 });
     assert.deepEqual(await page.locator("#dish-list .card-label > span").allTextContents(), dishes);
   }
 
@@ -97,6 +97,7 @@ await testApp(async (browser, url) => {
   requested.length = 0;
   held = [];
   await scan();
+  await page.locator("#show-dishes").click();
   await requests(4);
   const first = [...requested];
   // Open a dish in the middle, then leave the end of the menu on screen.

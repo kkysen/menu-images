@@ -38,6 +38,7 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
    No API key or server needed.
 5. A photo appears next to each dish on the menu (`src/viewer.ts`) and in a gallery (`src/gallery.ts`);
    tap one, or its name on the menu, for a bigger photo and a description.
+   Phones show the menu first, then whichever of the two was chosen last.
    `src/photos.ts` loads the photos on screen first, a few at a time, since Wikimedia limits requests.
    Dishes can be searched, saved, added, removed, and renamed if they were misread.
    Pinching or double tapping zooms only the menu (`src/zoom.ts`).

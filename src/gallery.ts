@@ -9,6 +9,7 @@ import { getPhoto } from "./photos";
 import { favorites, type SavedDish, savedKey, toggleSaved } from "./savedDishes";
 import { addPin, removePin, setPinPhoto } from "./viewer";
 
+const VIEW_KEY = "view";
 const list = element("dish-list");
 const search = element<HTMLInputElement>("search");
 const details = element<HTMLDialogElement>("details");
@@ -281,11 +282,30 @@ function showPhoto(photo: boolean) {
   pressed(element("show-dishes"), !photo);
 }
 
+/** Whether to start with the menu photo, on screens too narrow for both, unless the dishes were chosen last. */
+function prefersPhoto() {
+  try {
+    return localStorage.getItem(VIEW_KEY) !== "dishes";
+  } catch {
+    // Storage is blocked, but the current tab still has the last choice.
+    return element("show-dishes").getAttribute("aria-pressed") !== "true";
+  }
+}
+
+function chooseView(view: "photo" | "dishes") {
+  showPhoto(view === "photo");
+  try {
+    localStorage.setItem(VIEW_KEY, view);
+  } catch {
+    // Storage is full or blocked, so the next visit may start with another view.
+  }
+}
+
 export function showDishes(dishes: readonly Dish[], title: string) {
   element("results-title").textContent = title;
   element("results").hidden = false;
   element("switch-view").hidden = false;
-  showPhoto(false);
+  showPhoto(prefersPhoto());
   cards.push(...dishes.map(createCard));
   list.replaceChildren(...cards.map(({ row }) => row));
   list.parentElement?.scrollTo(0, 0);
@@ -432,8 +452,8 @@ export function setupGallery() {
   updateCount();
   element("saved-button").addEventListener("click", showSaved);
   search.addEventListener("input", filter);
-  element("show-photo").addEventListener("click", () => showPhoto(true));
-  element("show-dishes").addEventListener("click", () => showPhoto(false));
+  element("show-photo").addEventListener("click", () => chooseView("photo"));
+  element("show-dishes").addEventListener("click", () => chooseView("dishes"));
   element("grid").addEventListener("click", () => setLayout(false));
   element("list").addEventListener("click", () => setLayout(true));
   element("edit").addEventListener("click", () => edit(current));

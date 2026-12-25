@@ -139,9 +139,9 @@ await testApp(async (browser, url) => {
       await page.locator("#frame").evaluate((frame: HTMLCanvasElement) => frame.width),
       await camera.evaluate(({ width }) => width),
     );
-    await page.locator("#results:visible, #recovery:visible").waitFor({ timeout: 120000 });
+    await page.locator("#switch-view:visible, #recovery:visible").waitFor({ timeout: 120000 });
     assert(
-      await page.locator("#results").isVisible(),
+      await page.locator("#switch-view").isVisible(),
       (await page.locator("#status").textContent()) ?? "",
     );
     const dishes = await page.locator("#dish-list .card-label span").allTextContents();
