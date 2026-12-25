@@ -1,5 +1,5 @@
 import type { Dish } from "./dishes";
-import { element, pressed } from "./dom";
+import { element, icon, pressed } from "./dom";
 import { type Box, placeMarkers } from "./markers";
 import { keepInside, makeZoomable, type View } from "./zoom";
 
@@ -11,6 +11,8 @@ const fit = element("zoom-fit");
 const zoomIn = element<HTMLButtonElement>("zoom-in");
 const zoomOut = element<HTMLButtonElement>("zoom-out");
 type Pin = { marker: HTMLButtonElement; words: HTMLButtonElement; photo: HTMLImageElement };
+/** Big enough to notice, without drawing attention away from the photos. */
+const MISSING_SIZE = 24;
 const placed = new Map<Dish, Pin>();
 let textBoxes: readonly Box[] = [];
 let view: View = { scale: 1, x: 0, y: 0 };
@@ -75,7 +77,9 @@ function scheduleLayout() {
         return;
       }
       position(words, box.left, box.top, box.width, box.height);
-      position(marker, spot.left, spot.top, spot.size, spot.size);
+      const missing = marker.classList.contains("missing");
+      const size = missing ? Math.min(spot.size, MISSING_SIZE) : spot.size;
+      position(marker, spot.left, spot.top + (spot.size - size) / 2, size, size);
     });
   });
 }
@@ -115,7 +119,7 @@ export function addPin(dish: Dish, open: () => void): HTMLElement | undefined {
     button.setAttribute("aria-label", dish.name);
     button.addEventListener("click", open);
   }
-  marker.append(photo);
+  marker.append(icon("dish"), photo);
   marker.hidden = true;
   overlay.append(words, marker);
   placed.set(dish, { marker, words, photo });
@@ -131,14 +135,17 @@ export function removePin(dish: Dish) {
   scheduleLayout();
 }
 
+/** Without a photo, a small icon shows that the dish was still found. */
 export function setPinPhoto(dish: Dish, url: string | undefined) {
   const pin = placed.get(dish);
   if (pin) {
-    pin.marker.hidden = !url;
+    pin.marker.hidden = false;
+    pin.marker.classList.toggle("missing", !url);
     pin.photo.hidden = !url;
     if (url) {
       pin.photo.src = url;
     }
+    scheduleLayout();
   }
 }
 

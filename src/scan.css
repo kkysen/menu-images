@@ -80,6 +80,22 @@ body:is(.scanning, .filming) {
     0 0 0 1px var(--tomato);
 }
 
+#overlay .marker.missing {
+  display: grid;
+  place-items: center;
+  color: #928878;
+  background-color: var(--paper);
+}
+
+.marker:not(.missing) .icon {
+  display: none;
+}
+
+.marker .icon {
+  width: 75%;
+  height: 75%;
+}
+
 .marker img {
   width: 100%;
   height: 100%;

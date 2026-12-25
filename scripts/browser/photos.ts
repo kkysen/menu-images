@@ -185,8 +185,12 @@ await testApp(async (browser, url) => {
       );
     });
   });
+  // One dish's photo is broken.
+  const broken = srcs[0];
   hold = false;
-  await Promise.all(held.map(show));
+  await Promise.all(
+    held.map((route) => (route.request().url() === broken ? route.abort() : show(route))),
+  );
   await page.waitForFunction(
     () => !document.querySelector("#dish-list .loading, #overlay .marker[hidden]"),
   );
@@ -196,6 +200,10 @@ await testApp(async (browser, url) => {
     menuOrder.lastIndexOf(true) < menuOrder.indexOf(false),
     "The part of the menu on screen loads before the rest",
   );
+  const missing = page.locator("#overlay .marker.missing");
+  assert.equal(await missing.count(), 1, "A dish without a photo is still marked");
+  assert.equal(await missing.getAttribute("aria-label"), dishes[0]);
+  assert.equal(await missing.locator("img").isVisible(), false);
   assert.deepEqual(errors, []);
-  console.log("The menu on screen loaded first.");
+  console.log("The menu on screen loaded first, and a missing photo was marked.");
 });
