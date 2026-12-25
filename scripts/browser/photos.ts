@@ -41,23 +41,14 @@ async function drawMenu(page: Page) {
 
 await testApp(async (browser, url) => {
   const engine = browser.browserType().name();
-  const page = await browser.newPage({
-    viewport: { width: 393, height: 852 },
-    locale: "en-US",
-    serviceWorkers: "block",
-  });
   const errors: Error[] = [];
-  page.on("pageerror", (error) => errors.push(error));
   const requested: string[] = [];
   const canceled: string[] = [];
   let held: Route[] = [];
   let hold = true;
   const show = (route: Route) =>
     route.fulfill({ path: "public/images/dishes/gyoza.webp", contentType: "image/webp" });
-  page.on("requestfailed", (request) => {
-    if (request.url().startsWith("https://upload.wikimedia.org/")) canceled.push(request.url());
-  });
-  await page.context().route("**/*", (route) => {
+  const answer = (route: Route) => {
     const src = route.request().url();
     if (src.startsWith(url) || src.startsWith("blob:")) return route.continue();
     if (!src.startsWith("https://upload.wikimedia.org/")) return route.abort();
@@ -65,7 +56,23 @@ await testApp(async (browser, url) => {
     if (!hold) return show(route);
     held.push(route);
     return undefined;
-  });
+  };
+  /** Each page has its own cache and storage. */
+  async function openApp() {
+    const opened = await browser.newPage({
+      viewport: { width: 393, height: 852 },
+      locale: "en-US",
+      serviceWorkers: "block",
+    });
+    opened.on("pageerror", (error) => errors.push(error));
+    opened.on("requestfailed", (request) => {
+      if (request.url().startsWith("https://upload.wikimedia.org/")) canceled.push(request.url());
+    });
+    await opened.context().route("**/*", answer);
+    await opened.goto(url);
+    return opened;
+  }
+  let page = await openApp();
   async function requests(count: number) {
     const end = Date.now() + 10000;
     while (requested.length < count && Date.now() < end) await page.waitForTimeout(20);
@@ -73,7 +80,6 @@ await testApp(async (browser, url) => {
     await page.waitForTimeout(300);
     assert.equal(requested.length, count);
   }
-  await page.goto(url);
   const menu = { name: "menu.png", mimeType: "image/png", buffer: await drawMenu(page) };
   async function scan() {
     await page.locator("#upload").setInputFiles(menu);
@@ -147,6 +153,49 @@ await testApp(async (browser, url) => {
     [...new Set(srcs)].toSorted(),
     "Each photo is only requested once, for its card, pin, and details",
   );
-  assert.deepEqual(errors, []);
   console.log("The photos on screen loaded first.");
+
+  await page.close();
+  page = await openApp();
+  requested.length = 0;
+  held = [];
+  hold = true;
+  await scan();
+  await requests(4);
+  // Zoom in on the end of the menu while the first photos are still loading.
+  for (let i = 0; i < 3; i++) await page.locator("#zoom-in").click();
+  await page.locator("#zoom-fit", { hasText: "338%" }).waitFor();
+  const viewer = await page.locator("#viewer").boundingBox();
+  assert(viewer);
+  // Stay in the window: Firefox moves a mouse that's outside of it to the corner.
+  const middle = viewer.x + viewer.width / 2;
+  for (let i = 0; i < 2; i++) {
+    await page.mouse.move(middle, viewer.y + viewer.height - 10);
+    await page.mouse.down();
+    await page.mouse.move(middle, viewer.y + 10, { steps: 4 });
+    await page.mouse.up();
+  }
+  await page.waitForTimeout(200);
+  const onMenu = await page.locator("#overlay .words").evaluateAll((words) => {
+    const area = document.querySelector("#viewer")?.getBoundingClientRect();
+    return words.map((word) => {
+      const { top, bottom, left, right } = word.getBoundingClientRect();
+      return (
+        !!area && bottom > area.top && top < area.bottom && right > area.left && left < area.right
+      );
+    });
+  });
+  hold = false;
+  await Promise.all(held.map(show));
+  await page.waitForFunction(
+    () => !document.querySelector("#dish-list .loading, #overlay .marker[hidden]"),
+  );
+  const menuOrder = [...new Set(requested)].slice(4).map((src) => onMenu[srcs.indexOf(src)]);
+  assert(menuOrder.includes(true) && menuOrder.includes(false), "Some names must be off screen");
+  assert(
+    menuOrder.lastIndexOf(true) < menuOrder.indexOf(false),
+    "The part of the menu on screen loads before the rest",
+  );
+  assert.deepEqual(errors, []);
+  console.log("The menu on screen loaded first.");
 });

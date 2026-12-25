@@ -96,9 +96,10 @@ export function resetViewer(boxes: readonly Box[] = []) {
   zoom.reset();
 }
 
-export function addPin(dish: Dish, open: () => void) {
+/** Returns the button over the dish's name, unless the dish isn't on the menu. */
+export function addPin(dish: Dish, open: () => void): HTMLElement | undefined {
   if (!dish.line.box.width) {
-    return;
+    return undefined;
   }
   const marker = document.createElement("button");
   const words = document.createElement("button");
@@ -119,6 +120,7 @@ export function addPin(dish: Dish, open: () => void) {
   overlay.append(words, marker);
   placed.set(dish, { marker, words, photo });
   scheduleLayout();
+  return words;
 }
 
 export function removePin(dish: Dish) {

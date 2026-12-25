@@ -25,7 +25,7 @@ let current: Card | undefined;
 let editing: Card | undefined;
 let session = new AbortController();
 
-/** The cards on screen, whose photos load first. */
+/** The cards and the names on the menu that are on screen, whose photos load first. */
 const onScreen = new WeakSet<Element>();
 const observer = new IntersectionObserver((entries) => {
   for (const { target, isIntersecting } of entries) {
@@ -42,6 +42,8 @@ type Card = {
   dish: Dish | undefined;
   info: DishInfo | undefined;
   row: HTMLLIElement;
+  /** The dish's name on the menu photo. */
+  words: HTMLElement | undefined;
   image: HTMLImageElement;
   heart: HTMLButtonElement;
   caption: HTMLElement;
@@ -88,6 +90,7 @@ function createCard(entry: Dish | SavedDish): Card {
     dish,
     info: undefined,
     row,
+    words: undefined,
     image,
     heart,
     caption,
@@ -99,7 +102,10 @@ function createCard(entry: Dish | SavedDish): Card {
   image.addEventListener("error", () => missingPhoto(card));
   if (dish) {
     row.className = "loading";
-    addPin(dish, () => openDetails(card));
+    card.words = addPin(dish, () => openDetails(card));
+    if (card.words) {
+      observer.observe(card.words);
+    }
   } else if ("info" in entry) {
     showInfo(card, entry.info);
   }
@@ -145,8 +151,11 @@ function favorite(card: Card) {
 }
 
 /** Call this when a card is taken off the page, so its photo doesn't hold up the others. */
-function discard({ row, loading }: Card) {
+function discard({ row, words, loading }: Card) {
   observer.unobserve(row);
+  if (words) {
+    observer.unobserve(words);
+  }
   loading?.abort();
 }
 
@@ -172,9 +181,18 @@ function missingPhoto(card: Card) {
   }
 }
 
-/** The open dish is the most urgent, then what's on screen, then the rest of the menu. */
+/**
+ * The open dish is the most urgent, then the cards on screen, then the menu on screen, then the rest.
+ * Beside the cards, the whole menu is often on screen, and its photos are smaller.
+ */
 function photoPriority(card: Card): number {
-  return card === current ? 2 : onScreen.has(card.row) ? 1 : 0;
+  if (card === current) {
+    return 3;
+  }
+  if (onScreen.has(card.row)) {
+    return 2;
+  }
+  return card.words && onScreen.has(card.words) ? 1 : 0;
 }
 
 function showInfo(card: Card, info: DishInfo | undefined) {
