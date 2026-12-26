@@ -5,6 +5,14 @@ type Language = {
   photos?: string[];
 };
 
+const BILINGUAL = [
+  "Soup Dumplings 小笼包",
+  "Pan Fried Buns 生煎包",
+  "Shrimp Dumplings 虾饺",
+  "Boiled Fish 水煮鱼",
+  "Spicy Chicken 辣子鸡",
+  "Braised Pork Belly 红烧肉",
+];
 const BILINGUAL_PHOTOS = [
   "xiaolongbao",
   "shengjian mantou",
@@ -42,27 +50,13 @@ export const languages: Record<string, Language> = {
   // Both names on the same line.
   inline: {
     minimum: 6,
-    dishes: [
-      "Soup Dumplings 小笼包",
-      "Pan Fried Buns 生煎包",
-      "Shrimp Dumplings 虾饺",
-      "Boiled Fish 水煮鱼",
-      "Spicy Chicken 辣子鸡",
-      "Braised Pork Belly 红烧肉",
-    ],
+    dishes: BILINGUAL,
     photos: BILINGUAL_PHOTOS,
   },
   // The Chinese name is smaller, under the English one.
   stacked: {
     minimum: 6,
-    dishes: [
-      "Soup Dumplings",
-      "Pan Fried Buns",
-      "Shrimp Dumplings",
-      "Boiled Fish",
-      "Spicy Chicken",
-      "Braised Pork Belly",
-    ],
+    dishes: BILINGUAL,
     photos: BILINGUAL_PHOTOS,
   },
   korean: { minimum: 5, dishes: ["김치찌개", "비빔밥", "돼지갈비", "불고기", "냉면", "떡볶이"] },

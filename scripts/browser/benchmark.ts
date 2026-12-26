@@ -88,7 +88,6 @@ async function inspectSubjects(page: Page, targets: Subject[], names: string[]) 
   const indices = targets.map(({ name }) =>
     names.findIndex((other) => dishKey(other) === dishKey(name)),
   );
-  await page.waitForFunction(() => !document.querySelector("#dish-list .loading"));
   const shown = await page.evaluate((indices) => {
     const buttons = document.querySelectorAll<HTMLButtonElement>("#dish-list .open-dish");
     return indices.map((index) => {
@@ -172,6 +171,8 @@ await testApp(async (browser, url) => {
     const ms = Math.round(performance.now() - start);
     const status = await page.locator("#status").textContent();
     assert(!status?.includes("Couldn’t"), `${id} failed: ${status}`);
+    // A dish's names in two languages are only merged once both are looked up.
+    await page.waitForFunction(() => !document.querySelector("#dish-list .loading"));
     const data = await page.evaluate(() => {
       const key = Object.keys(localStorage).find((key) => /^text\d+:/.test(key));
       const cache: unknown = key && JSON.parse(localStorage.getItem(key) ?? "null");

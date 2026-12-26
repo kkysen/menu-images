@@ -1,5 +1,4 @@
 import { type Alphabet, LATIN, OTHER_ALPHABETS } from "./alphabets";
-import type { Dish } from "./dishes";
 
 const ALPHABETS = [LATIN, ...OTHER_ALPHABETS];
 
@@ -45,9 +44,4 @@ export function splitAlphabets(name: string): string[] {
     return enough ? [part] : [];
   });
   return names.length > 1 ? names : [name];
-}
-
-/** Everything the menu calls a dish, in each of its languages, its own name first. */
-export function namesOf({ name, translations = [] }: Dish): string[] {
-  return [...new Set([name, ...translations].flatMap(splitAlphabets))];
 }

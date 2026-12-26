@@ -235,6 +235,37 @@ function showInfo(card: Card, info: DishInfo | undefined) {
   });
 }
 
+/** Replaces the cards of a dish's names in two languages with one that has both. */
+function mergeCards(first: Card, second: Card): Card | undefined {
+  if (!first.dish || !second.dish || !first.row.isConnected || !second.row.isConnected) {
+    return undefined;
+  }
+  const { translation: _, ...dish } = first.dish;
+  const price = dish.price ?? second.dish.price;
+  // In the order they're read, even if the one on the right is slightly higher.
+  const [a, b] = [first.dish.line, second.dish.line];
+  const isBeside = Math.abs(a.box.top - b.box.top) < Math.max(a.size, b.size) / 2;
+  const names = [first.name, second.name];
+  const name = (isBeside && b.box.left < a.box.left ? names.toReversed() : names).join(" ");
+  const isOpen = details.open && (current === first || current === second);
+  removePin(first.dish);
+  removePin(second.dish);
+  discard(first);
+  discard(second);
+  const card = createCard({ ...dish, name, ...(price && { price }) });
+  first.row.replaceWith(card.row);
+  second.row.remove();
+  cards.splice(cards.indexOf(first), 1, card);
+  cards.splice(cards.indexOf(second), 1);
+  if (editing === first || editing === second) {
+    editing = card;
+  }
+  if (isOpen) {
+    openDetails(card);
+  }
+  return card;
+}
+
 async function resolveCard(card: Card, match: Match, signal: AbortSignal) {
   if (match.info) {
     showInfo(card, match.info);
@@ -258,6 +289,17 @@ async function lookUp(only?: Card) {
   }
   // Give the whole menu one time budget, including the queue on very long menus.
   const online = AbortSignal.any([signal, AbortSignal.timeout(20000)]);
+  matches.forEach(({ same }, i) => {
+    const [first, second] = [targets[i], same === undefined ? undefined : targets[same]];
+    if (first && second && same !== undefined && i < same) {
+      const card = mergeCards(first, second);
+      if (card) {
+        targets[i] = card;
+        only = only === first || only === second ? card : only;
+      }
+    }
+  });
+  filter();
   matches.forEach((match, i) => {
     const card = targets[i];
     if (card && card.row.isConnected && (!only || card === only)) {
@@ -450,7 +492,7 @@ function applyEdit(name?: string) {
       box: { top: 0, left: 0, width: 0, height: 0 },
     };
     // What's next to a misread name may not be a translation of the corrected one.
-    const { translations: _, ...rest } = previous ?? {};
+    const { translation: _, ...rest } = previous ?? {};
     const card = createCard({ ...rest, line, name });
     list.insertBefore(card.row, cards[index]?.row ?? null);
     cards.splice(index, 0, card);

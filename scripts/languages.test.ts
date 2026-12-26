@@ -15,12 +15,22 @@ function line(text: string, left: number, top: number, size: number): TextLine {
 }
 
 function pairs(...lines: TextLine[]) {
-  return findDishes(lines).map(({ name, translations }) => [name, translations?.[0]]);
+  return findDishes(lines).map(({ name, translation }) => [name, translation?.text]);
 }
 
-function match(name: string, ...translations: string[]) {
-  const dish: Dish = { name, line: line(name, 0, 0, 20), translations };
-  return matchMenu([dish], list)[0]?.info;
+function match(name: string) {
+  return matchMenu([{ name, line: line(name, 0, 0, 20) }], list)[0]?.info;
+}
+
+/** Two dishes under each other that may be translations. */
+function matchPair(first: Partial<Dish>, second: Partial<Dish>) {
+  const [a, b] = [first, second].map((dish, i) => line(dish.name ?? "", 0, 30 * i, 20));
+  assert(a && b);
+  const dishes = [
+    { name: a.text, ...first, line: a, translation: b },
+    { name: b.text, ...second, line: b, translation: a },
+  ];
+  return matchMenu(dishes, list).map(({ info, same }) => [info?.title, same]);
 }
 
 test("splits a name in several alphabets", () => {
@@ -38,7 +48,7 @@ test("splits a name in several alphabets", () => {
   }
 });
 
-test("pairs a small translation under or beside a name, without a card of its own if it's small", () => {
+test("pairs a small translation under or beside a name, joining it to the name if it's small", () => {
   assert.deepEqual(
     pairs(
       line("Soup Dumplings", 0, 0, 30),
@@ -47,8 +57,8 @@ test("pairs a small translation under or beside a name, without a card of its ow
       line("虾饺", 0, 134, 20),
     ),
     [
-      ["Soup Dumplings", "小笼包"],
-      ["Shrimp Dumplings", "虾饺"],
+      ["Soup Dumplings 小笼包", undefined],
+      ["Shrimp Dumplings 虾饺", undefined],
     ],
   );
   assert.deepEqual(
@@ -94,8 +104,42 @@ test("uses whichever language says the most about a dish", () => {
     ["Beef with Broccoli", "西兰花牛肉", "beef and broccoli"],
     ["Walnut Shrimp", "核桃虾", "shrimp"],
   ] as const) {
-    assert.equal(match(english, original)?.title, title, english);
-    assert.equal(match(original, english)?.title, title, english);
+    const both = [
+      [title, 1],
+      [title, 0],
+    ];
+    assert.deepEqual(matchPair({ name: english, price: "8" }, { name: original }), both);
+    assert.deepEqual(matchPair({ name: original }, { name: english, price: "8" }), both);
     assert.equal(match(`${english} ${original}`)?.title, title, english);
   }
+});
+
+test("only merges names that are for the same dish", () => {
+  const same = (first: string, second: string) =>
+    matchPair({ name: first }, { name: second }).map(([, other]) => other);
+  assert.deepEqual(same("Soup Dumplings", "小笼包"), [1, 0]);
+  assert.deepEqual(same("Boiled Fish", "水煮鱼"), [1, 0]);
+  assert.deepEqual(same("Fried Dough", "油条"), [1, 0]);
+  assert.deepEqual(matchPair({ name: "炒饭" }, { name: "Peking Duck" }), [
+    ["fried rice", undefined],
+    ["Peking duck", undefined],
+  ]);
+});
+
+test("doesn't use a translation of a dish that was renamed", () => {
+  const [a, b] = [line("Soup Dumplings", 0, 0, 20), line("小笼包", 0, 30, 20)];
+  const matches = matchMenu(
+    [
+      { name: "Peking Duck", line: a },
+      { name: "小笼包", line: b, translation: a },
+    ],
+    list,
+  );
+  assert.deepEqual(
+    matches.map(({ info, same }) => [info?.title, same]),
+    [
+      ["Peking duck", undefined],
+      ["xiaolongbao", undefined],
+    ],
+  );
 });

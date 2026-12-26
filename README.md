@@ -27,6 +27,7 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
    so wide parts of lines without letters are also checked for another alphabet.
 3. `src/dishes.ts` drops prices, section headers, and descriptions, keeping the dish names.
    It also finds which names are the same dish in another alphabet, beside or under each other.
+   `src/gallery.ts` merges their cards, unless they're surely two different dishes.
    `src/matches.ts` looks up all of a dish's names, and prefers the original one when it's found as exactly:
    "Boiled Fish" could be anything, but "水煮鱼" is one dish.
 4. `src/images.ts` finds a photo of each dish.

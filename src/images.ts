@@ -1,7 +1,7 @@
 import { dishKey } from "./dishKey";
 import type { Dish } from "./dishes";
 import type { DishInfo } from "./dishList";
-import { namesOf } from "./languages";
+import { splitAlphabets } from "./languages";
 import type { Lookup, MatchReply } from "./matchWorker";
 import { type Match, matchMenu, type Search } from "./matches";
 import { localPhoto } from "./photoCatalog";
@@ -57,7 +57,9 @@ export function prepareMatches() {
 /** One message per menu. Text locations stay associated with the original order. */
 export async function matchDishes(menu: readonly Dish[]): Promise<Match[]> {
   // With a name in another language too, both are needed to tell which dish it is.
-  const local = menu.map((dish) => (namesOf(dish).length > 1 ? undefined : localPhoto(dish.name)));
+  const local = menu.map((dish) =>
+    dish.translation || splitAlphabets(dish.name).length > 1 ? undefined : localPhoto(dish.name),
+  );
   if (local.every(Boolean)) {
     return matchMenu(menu).map((match, i) => ({ ...match, info: local[i] }));
   }

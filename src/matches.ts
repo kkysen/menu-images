@@ -1,8 +1,8 @@
 import { LATIN } from "./alphabets";
-import { dishWords } from "./dishKey";
+import { dishKey, dishWords } from "./dishKey";
 import type { Dish } from "./dishes";
 import { correctMisread, type DishInfo, type DishList, findClosest, findListed } from "./dishList";
-import { alphabetOf, namesOf } from "./languages";
+import { alphabetOf, splitAlphabets } from "./languages";
 import {
   type Context,
   fallback,
@@ -66,29 +66,66 @@ export type Match = {
   kind: string | undefined;
   cuisine: string | undefined;
   info: DishInfo | undefined;
+  /** The index of the same dish in another language, if the menu has it as two lines. */
+  same?: number;
 };
 
 export function matchMenu(menu: readonly Dish[], list?: DishList): Match[] {
   const cuisine = list && findCuisine(list, menu);
   const hasBurgers = menu.some(({ name }) => /\b(?:hamburger|cheeseburger|burger)s?\b/i.test(name));
   const sections = new Map<string, DishInfo | undefined>();
-  return menu.map((dish) => {
-    const { section } = dish;
+  const contextOf = ({ section }: Dish): Context => {
     if (list && section && !sections.has(section)) {
       sections.set(section, findSectionKind(list, section));
     }
     const kind = section ? sections.get(section) : undefined;
-    const context: Context = { kind, cuisine, hasBurgers };
-    const searches = namesOf(dish)
+    return { kind, cuisine, hasBurgers };
+  };
+  const searchesOf = (names: readonly string[], context: Context) =>
+    [...new Set(names.flatMap(splitAlphabets))]
       .map((name) => {
         const query = localName(list ? correctMisread(list, name) : name, context);
         return { query, names: [...new Set([query, withoutFillerWords(query)])].filter(Boolean) };
       })
       // English menus often only say what's in a dish, and the original name is the dish itself.
       .sort((a, b) => Number(isLatin(a.query)) - Number(isLatin(b.query)));
-    const info = list && bestMatch(searches, list, context);
-    return { searches, kind: kind?.title, cuisine, info };
+  const indices = new Map(menu.map(({ line }, i) => [line, i]));
+  return menu.map((dish) => {
+    const context = contextOf(dish);
+    const find = (names: readonly string[]) => {
+      const searches = searchesOf(names, context);
+      return { searches, info: list && bestMatch(searches, list, context) };
+    };
+    const alone = find([dish.name]);
+    const index = dish.translation && indices.get(dish.translation);
+    const other = index === undefined ? undefined : menu[index];
+    // One that was renamed isn't a translation anymore.
+    const isSame =
+      other?.translation === dish.line &&
+      isSameDish(dish, alone.info, other, find([other.name]).info);
+    return {
+      ...(isSame ? find([dish.name, other.name]) : alone),
+      kind: context.kind?.title,
+      cuisine,
+      ...(isSame && index !== undefined && { same: index }),
+    };
   });
+}
+
+/** Whether names that are next to each other in two languages are for one dish, and not just two dishes. */
+function isSameDish(
+  a: Dish,
+  aInfo: DishInfo | undefined,
+  b: Dish,
+  bInfo: DishInfo | undefined,
+): boolean {
+  // Both have one price, or they're each surely a dish, but not the same one.
+  if (a.price || b.price || !aInfo || !bInfo || aInfo.similar || bInfo.similar) {
+    return true;
+  }
+  const mentions = (info: DishInfo, { title }: DishInfo) =>
+    dishKey(`${info.title} ${info.summary}`).includes(dishKey(title));
+  return mentions(aInfo, bInfo) || mentions(bInfo, aInfo);
 }
 
 function isLatin(name: string): boolean {

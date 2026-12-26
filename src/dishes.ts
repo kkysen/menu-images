@@ -113,8 +113,8 @@ export type Dish = {
   line: TextLine;
   /** The header that it's under, like "RAMEN". */
   section?: string;
-  /** What it's called next to its name in another alphabet, like "小笼包" under "Soup Dumplings". */
-  translations?: string[];
+  /** The line of another dish that may be its name in another alphabet, like "小笼包" under "Soup Dumplings". */
+  translation?: TextLine;
   /** As printed, including the currency when it was legible. */
   price?: string;
 };
@@ -531,6 +531,7 @@ export function findDishes(lines: readonly TextLine[]): Dish[] {
   const descriptions = findDescriptions(rows, headers);
   const translations = findTranslations(rows, headers);
   const dishes: Row[] = [];
+  const captions = new Map<Row, string>();
   for (const row of rows) {
     const { line, price } = row;
     if (headers.has(row) || descriptions.has(row) || !looksLikeDish(row)) {
@@ -542,13 +543,21 @@ export function findDishes(lines: readonly TextLine[]): Dish[] {
     if (!price && hasColumns && line.size < normalSize * 0.8) {
       continue;
     }
-    const translation = translations.get(row);
-    if (translation) {
-      row.translations = [translation.name];
-    }
     dishes.push(row);
   }
+  for (const row of dishes) {
+    const translation = translations.get(row);
+    if (translation && dishes.includes(translation)) {
+      row.translation = translation.line;
+    } else if (translation) {
+      // It's too small to be a dish of its own.
+      captions.set(row, translation.name);
+    }
+  }
   findSections(dishes, headers);
+  for (const [row, caption] of captions) {
+    row.name += ` ${caption}`;
+  }
   const seen = new Set<string>();
   return dishes
     .filter(({ name, section }) => {
@@ -559,11 +568,11 @@ export function findDishes(lines: readonly TextLine[]): Dish[] {
       seen.add(key);
       return true;
     })
-    .map(({ line, name, section, translations, price }) => ({
+    .map(({ line, name, section, translation, price }) => ({
       line,
       name,
       ...(section && { section }),
-      ...(translations && { translations }),
+      ...(translation && { translation }),
       ...(price && { price }),
     }));
 }
