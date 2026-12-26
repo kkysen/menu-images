@@ -720,3 +720,16 @@ body:is(.scanning, .filming) {
     padding-right: 8px;
   }
 }
+
+/* The globe is enough where the whole toolbar wouldn't fit. */
+@media (max-width: 420px) {
+  #language-name {
+    display: none;
+  }
+}
+
+@media (max-width: 365px) {
+  .language .icon:last-of-type {
+    display: none;
+  }
+}

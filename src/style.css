@@ -409,12 +409,75 @@ nav {
   width: 100%;
 }
 
-.samples {
+.samples,
+#past {
   padding-top: 28px;
   border-top: 1px solid var(--edge);
 }
 
-.samples h2 {
+#past {
+  padding-bottom: 28px;
+}
+
+#past-list {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+  overflow-x: auto;
+}
+
+#past-list li {
+  position: relative;
+  flex: 0 0 200px;
+  min-width: 0;
+}
+
+.past-menu {
+  display: block;
+  width: 100%;
+  padding: 0;
+  text-align: start;
+}
+
+.past-menu img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+}
+
+.past-menu span,
+.past-menu small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.past-menu span {
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+.past-menu small {
+  color: var(--subtle);
+  font-size: 0.84rem;
+  font-weight: 450;
+}
+
+#past-list .icon-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--paper);
+}
+
+.samples h2,
+#past h2 {
   font-size: clamp(25px, 2.1vw, 32px);
   margin-bottom: 22px;
 }
@@ -639,10 +702,15 @@ nav {
     height: 25px;
     padding: 3px;
   }
-  .samples {
+  .samples,
+  #past {
     padding-top: 24px;
   }
-  .samples h2 {
+  #past-list li {
+    flex-basis: 160px;
+  }
+  .samples h2,
+  #past h2 {
     font-size: 1.42rem;
     margin-bottom: 16px;
   }

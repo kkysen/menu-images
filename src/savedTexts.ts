@@ -1,7 +1,7 @@
 import type { TextLine } from "./textBoxes";
 
 /** Change this when reading changes, so that pictures are read again. */
-const PREFIX = "text7:";
+export const TEXT_VERSION = "text7:";
 const ANY_VERSION = /^text\d+:/;
 /** A menu's text is about 10 KB, and all of the app's storage is about 5 MB. */
 const MAX_SAVED = 50;
@@ -16,7 +16,7 @@ export async function pictureKey(file: Blob, reader: string): Promise<string | u
   }
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
   const hex = Array.from(hash.slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `${PREFIX}${reader}:${hex}`;
+  return `${TEXT_VERSION}${reader}:${hex}`;
 }
 
 /** The text read from this picture before, if it's still saved. */
@@ -44,7 +44,7 @@ function deleteOldTexts() {
   const texts = Object.keys(localStorage)
     .filter((key) => ANY_VERSION.test(key))
     .map((key) => {
-      const current = key.startsWith(PREFIX);
+      const current = key.startsWith(TEXT_VERSION);
       const { savedAt } = JSON.parse(localStorage.getItem(key) ?? "{}") as Partial<SavedText>;
       return { key, savedAt: current ? (savedAt ?? 0) : 0 };
     })

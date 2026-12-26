@@ -1,14 +1,17 @@
 import { LATIN, OTHER_ALPHABETS } from "./alphabets";
 import { onBackButton } from "./backButton";
 import { describeCamera, openCamera, stopStream, takePicture } from "./camera";
-import { findDishes } from "./dishes";
+import { type Dish, findDishes } from "./dishes";
 import { element, setupDialogs } from "./dom";
 import { reduceFlicker } from "./flicker";
 import { clearGallery, setupGallery, showDishes } from "./gallery";
+import { setupHistory, showHistory } from "./history";
 import { deleteOldLookups, prepareMatches } from "./images";
 import { loadOcr, readText } from "./ocr";
+import { type PastMenu, pastPhoto, saveMenu, updateMenu } from "./pastMenus";
 import { drawSample } from "./samples";
-import { loadText, pictureKey, saveText } from "./savedTexts";
+import { savePhoto, toJpeg, toThumbnail } from "./savePhoto";
+import { loadText, pictureKey, saveText, TEXT_VERSION } from "./savedTexts";
 import type { TextLine } from "./textBoxes";
 import { offerUpdates } from "./update";
 import { showVersion } from "./version";
@@ -32,12 +35,15 @@ const progress = element<HTMLProgressElement>("progress");
 const recovery = element("recovery");
 const alphabet = element<HTMLSelectElement>("alphabet");
 const rotate = element<HTMLButtonElement>("rotate");
+const savePhotoButton = element<HTMLButtonElement>("save-photo");
 const newScan = element<HTMLButtonElement>("new-scan");
 const drop = element("drop");
 
 let stream: MediaStream | undefined;
 let currentFile: File | undefined;
 let rotation = 0;
+/** The menu that's open, unless it's a sample, and its photo as it is now. */
+let menu: { id: string; savedAt: number; photo: Promise<Blob>; saving: Promise<void> } | undefined;
 let task = new AbortController();
 let ignoreBack: (() => void) | undefined;
 
@@ -65,6 +71,8 @@ function reset() {
 function showHome(error?: string) {
   reset();
   currentFile = undefined;
+  menu = undefined;
+  void showHistory();
   frame.width = frame.height = 1;
   document.body.classList.remove("scanning", "filming");
   scan.hidden = newScan.hidden = true;
@@ -150,6 +158,40 @@ function drawFrame(source: CanvasImageSource, width: number, height: number) {
   context.drawImage(source, 0, 0, frame.width, frame.height);
 }
 
+/** Keeps the photo to open again, even if the app is closed before it's read. */
+function keepPhoto(id: string, savedAt = Date.now()) {
+  const photo = toJpeg(frame);
+  const thumbnail = toThumbnail(frame);
+  const previous = menu?.saving;
+  const save = async () => {
+    const [full, small] = await Promise.all(
+      [photo, thumbnail].map(async (jpeg) => (await jpeg).arrayBuffer()),
+    );
+    await previous;
+    if (full && small) await saveMenu({ id, savedAt, thumbnail: small }, full);
+    if (!home.hidden) void showHistory();
+  };
+  // Without storage, menus can still be read.
+  const saving = save().catch((error) => console.warn("Could not save the photo", error));
+  menu = { id, savedAt, photo, saving };
+}
+
+/** Adds what was read to the saved menu. */
+async function keepText(lines: TextLine[], dishes: readonly Dish[]) {
+  if (!menu) return;
+  const { id, saving } = menu;
+  await saving;
+  try {
+    await updateMenu(id, {
+      text: { lines, version: TEXT_VERSION },
+      dishes: { names: dishes.slice(0, 3).map(({ name }) => name), count: dishes.length },
+    });
+    if (!home.hidden) void showHistory();
+  } catch (error) {
+    console.warn("Could not save the menu", error);
+  }
+}
+
 async function takePhoto() {
   if (!stream || !camera.videoWidth || capture.disabled) {
     return;
@@ -171,6 +213,8 @@ async function takePhoto() {
     }
     currentFile = undefined;
     rotation = 0;
+    menu = undefined;
+    keepPhoto(crypto.randomUUID());
     void readMenu();
   } catch {
     if (!signal.aborted) {
@@ -196,9 +240,10 @@ function startReading() {
   return signal;
 }
 
-async function readMenu(sample?: string) {
+async function readMenu(sample?: string, saved?: TextLine[]) {
   const signal = startReading();
-  alphabet.disabled = rotate.disabled = !!sample;
+  if (sample) menu = undefined;
+  alphabet.disabled = rotate.disabled = savePhotoButton.disabled = !!sample;
   hint.textContent = sample
     ? ""
     : "The first scan downloads the text reader. Your photo stays on this device.";
@@ -206,6 +251,9 @@ async function readMenu(sample?: string) {
     let lines: TextLine[];
     if (sample) {
       lines = await drawSample(frame, sample);
+    } else if (saved) {
+      prepareMatches();
+      lines = saved;
     } else {
       prepareMatches();
       const key = currentFile && (await pictureKey(currentFile, `${alphabet.value}:${rotation}`));
@@ -236,6 +284,7 @@ async function readMenu(sample?: string) {
     signal.throwIfAborted();
     scan.classList.remove("reading");
     const dishes = findDishes(lines);
+    void keepText(lines, dishes);
     if (!dishes.length) {
       showProblem(
         "No dishes found",
@@ -269,9 +318,10 @@ function showProblem(title: string, message: string) {
 
 async function openFile(file: File) {
   const signal = startReading();
-  alphabet.disabled = rotate.disabled = true;
+  alphabet.disabled = rotate.disabled = savePhotoButton.disabled = true;
   rotation = 0;
   currentFile = file;
+  menu = undefined;
   try {
     const image = await createImageBitmap(file);
     try {
@@ -282,10 +332,45 @@ async function openFile(file: File) {
     } finally {
       image.close();
     }
+    // The same file again replaces its last scan.
+    const id = (await pictureKey(file, "")) ?? String(Date.now());
+    if (signal.aborted) {
+      return;
+    }
+    keepPhoto(id);
     void readMenu();
   } catch {
     if (!signal.aborted) {
       showHome("That file couldn’t be opened. Choose a menu image such as a JPEG, PNG, or WebP.");
+    }
+  }
+}
+
+async function openPastMenu({ id, savedAt, text }: PastMenu) {
+  const signal = startReading();
+  alphabet.disabled = rotate.disabled = savePhotoButton.disabled = true;
+  rotation = 0;
+  currentFile = undefined;
+  try {
+    const photo = await pastPhoto(id);
+    if (!photo) {
+      throw new Error("Missing photo");
+    }
+    const image = await createImageBitmap(photo);
+    try {
+      if (signal.aborted) {
+        return;
+      }
+      drawFrame(image, image.width, image.height);
+    } finally {
+      image.close();
+    }
+    menu = { id, savedAt, photo: Promise.resolve(photo), saving: Promise.resolve() };
+    // A newer version of the app may read it better.
+    void readMenu(undefined, text?.version === TEXT_VERSION ? text.lines : undefined);
+  } catch {
+    if (!signal.aborted) {
+      showHome("That menu couldn’t be opened. Its photo may have been cleared by the browser.");
     }
   }
 }
@@ -303,6 +388,7 @@ function turnPhoto() {
   context.drawImage(frame, 0, 0);
   drawFrame(rotated, rotated.width, rotated.height);
   rotation = (rotation + 1) % 4;
+  if (menu) keepPhoto(menu.id, menu.savedAt);
   void readMenu();
 }
 
@@ -311,6 +397,9 @@ capture.addEventListener("click", () => void takePhoto());
 element("close-camera").addEventListener("click", () => showHome());
 newScan.addEventListener("click", () => showHome());
 rotate.addEventListener("click", turnPhoto);
+savePhotoButton.addEventListener("click", () => {
+  void menu?.photo.then(savePhoto).catch(console.error);
+});
 element("retry").addEventListener("click", () => void readMenu());
 element("help-button").addEventListener("click", () =>
   element<HTMLDialogElement>("help").showModal(),
@@ -371,6 +460,7 @@ window.addEventListener("pagehide", () => {
 });
 setupDialogs();
 setupGallery();
+setupHistory((past) => void openPastMenu(past));
 showVersion(element<HTMLDetailsElement>("version"));
 offerUpdates(element("update"), element<HTMLButtonElement>("reload"));
 deleteOldLookups();

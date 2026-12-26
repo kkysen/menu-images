@@ -147,7 +147,56 @@ await testApp(async (browser, url) => {
     const dishes = await page.locator("#dish-list .card-label span").allTextContents();
     assert.deepEqual(dishes, languages["french"]?.dishes);
     console.log(`Read ${dishes.length} dishes from a ${still ? "still photo" : "video frame"}`);
+    const [saved] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#save-photo").click(),
+    ]);
+    assert.match(saved.suggestedFilename(), /^menu-[\d-]+\.jpg$/);
+    const jpeg = await Bun.file(await saved.path()).bytes();
+    assert.deepEqual([...jpeg.slice(0, 2)], [0xff, 0xd8]);
     await page.locator("#new-scan").click();
   }
+
+  // Both photos are still there after a restart, and open without being read again.
+  const past = page.locator("#past-list li");
+  await past.nth(1).locator("small", { hasText: "6 dishes" }).waitFor();
+  await page.reload();
+  await past.nth(1).waitFor();
+  assert.equal(await past.count(), 2);
+  const dir = process.env["SCREENSHOTS"];
+  if (dir) await page.screenshot({ path: join(dir, "past-393.png"), fullPage: true });
+  const readers: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/models/")) readers.push(request.url());
+  });
+  await past.first().locator(".past-menu").click();
+  await page.locator("#switch-view").waitFor();
+  assert.deepEqual(
+    await page.locator("#dish-list .card-label span").allTextContents(),
+    languages["french"]?.dishes,
+  );
+  assert.deepEqual(readers, []);
+  assert(await page.locator("#save-photo").isEnabled());
+  if (dir) await page.screenshot({ path: join(dir, "past-open-393.png") });
+  await page.setViewportSize({ width: 320, height: 640 });
+  if (dir) await page.screenshot({ path: join(dir, "past-open-320.png") });
+  const overflow = await page.evaluate(() => {
+    const tools = document.querySelector("#photo-tools");
+    return tools ? tools.scrollWidth - tools.clientWidth : 0;
+  });
+  assert(overflow <= 0, `The photo tools are ${overflow}px too wide`);
+  // Turning it replaces the saved photo instead of adding another.
+  await page.locator("#rotate").click();
+  await page.locator("#new-scan").click();
+  page.on("dialog", (dialog) => void dialog.accept());
+  for (const left of [1, 0]) {
+    await past.first().locator(".icon-button").click();
+    await page.waitForFunction(
+      (count) => document.querySelectorAll("#past-list li").length === count,
+      left,
+    );
+  }
+  assert(await page.locator("#past").isHidden());
+  console.log("Opened a past menu, and deleted both");
   assert.deepEqual(errors, []);
 });

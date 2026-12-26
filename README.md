@@ -49,6 +49,10 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
    Menus with small text open zoomed in, and photos without enough room show up when zooming in further.
    `src/photos.ts` loads the photos on screen first, a few at a time, since Wikimedia limits requests.
    Dishes can be searched, saved, added, removed, and renamed if they were misread.
+   The last 30 photos and their text are kept in IndexedDB (`src/pastMenus.ts`) to open again from the home screen.
+   Changes to a menu's list of dishes aren't kept.
+   A photo can also be saved outside of the app (`src/savePhoto.ts`):
+   with the share sheet on iPhones, and as a download elsewhere.
    Pinching or double tapping zooms only the menu (`src/zoom.ts`).
 
 The OCR models, runtime, and the list of dishes (about 30 MB) download the first time, then stay cached, so scanning works offline.

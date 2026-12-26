@@ -92,6 +92,11 @@
         </div>
       </section>
 
+      <section id="past" aria-labelledby="past-heading" hidden>
+        <h2 id="past-heading">Past menus</h2>
+        <ul id="past-list"></ul>
+      </section>
+
       <section class="samples" aria-labelledby="samples-heading">
         <h2 id="samples-heading">Try a sample menu</h2>
         <div id="sample-list">
@@ -172,6 +177,15 @@
             aria-label="Rotate clockwise and read again"
           >
             <svg aria-hidden="true" class="icon"><use href="./icons.svg#rotate"></use></svg>
+          </button>
+          <button
+            id="save-photo"
+            class="icon-button"
+            type="button"
+            title="Save photo"
+            aria-label="Save photo"
+          >
+            <svg aria-hidden="true" class="icon"><use href="./icons.svg#download"></use></svg>
           </button>
           <button
             id="pins"
@@ -278,6 +292,10 @@
           </div>
         </li>
       </ol>
+      <p>
+        Your last 30 menus stay on this device under Past menus, until you delete them or your
+        browser clears its data. Save a photo to keep it outside of the app.
+      </p>
       <p>
         Your photo is read on this device. We use dish names to look up photos on Wikipedia and
         Wikimedia Commons. These are examples of dishes, and the restaurant’s version may look
