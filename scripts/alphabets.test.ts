@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "bun:test";
 import {
   fixDirection,
+  isPartlyIn,
   isUnsure,
   isWrittenIn,
   LATIN,
@@ -62,6 +63,13 @@ test("recognizes an alphabet only by its own letters", () => {
     false,
   );
   assert.equal(isWrittenIn(alphabet("korean"), [{ text: "스의", confidence: 0.32 }]), false);
+});
+
+test("recognizes a few letters of another alphabet in a mostly Latin line", () => {
+  const chinese = alphabet("chinese-japanese");
+  assert(isPartlyIn(chinese, { text: "Soup Dumplings 小笼包", confidence: 0.99 }));
+  assert(!isPartlyIn(chinese, { text: "Soup Dumplings", confidence: 0.99 }));
+  assert(!isPartlyIn(chinese, { text: "Soup Dumplings 小", confidence: 0.5 }));
 });
 
 test("puts Arabic in order, but not numbers in it", () => {

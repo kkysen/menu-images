@@ -8,6 +8,8 @@ export type TextLine = {
   box: { left: number; top: number; width: number; height: number };
   /** The height of its text, which is less than that of `box` if it's tilted. */
   size: number;
+  /** Part of it that's wide enough for letters, but where the model for its alphabet read none. */
+  unread?: TextBox;
 };
 
 type Point = [x: number, y: number];

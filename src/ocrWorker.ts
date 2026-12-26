@@ -4,6 +4,9 @@ import type { ReaderAssets } from "./readerAssets";
 import { HEIGHT, prepareSample, scriptHints, WIDTH } from "./scriptHints";
 import { findTextBoxes, joinSplitLines, restoreShortLines, type TextBox } from "./textBoxes";
 
+/** The longest part of a line without a letter that the model knows, as fractions of its width. */
+export type Gap = { start: number; end: number };
+
 export type OcrRequest =
   | { type: "load"; base: string; wasm: Blob; reader: ReaderAssets; detector?: Blob }
   | { type: "loadAlphabet"; alphabet: string; reader?: ReaderAssets }
@@ -14,7 +17,7 @@ export type OcrResponse =
   | { type: "loaded" }
   | { type: "detected"; boxes: TextBox[] }
   | { type: "scripts"; hints: string[] }
-  | { type: "recognized"; text: string; confidence: number };
+  | { type: "recognized"; text: string; confidence: number; gap: Gap };
 export type OcrReply = { id: number } & ({ response: OcrResponse } | { error: string });
 
 /** Only errors, since the models log thousands of warnings about parts of them that are never used. */
@@ -168,6 +171,8 @@ async function recognize(line: ImageBitmap, alphabet: string, contrast = false) 
   let sum = 0;
   let count = 0;
   let last = 0;
+  let blankStart = 0;
+  let gap: Gap = { start: 0, end: 0 };
   for (let step = 0; step < steps; step++) {
     let best = 0;
     let bestScore = Number.NEGATIVE_INFINITY;
@@ -178,6 +183,11 @@ async function recognize(line: ImageBitmap, alphabet: string, contrast = false) 
         bestScore = score;
       }
     }
+    if (best !== 0) {
+      blankStart = step + 1;
+    } else if (step + 1 - blankStart > gap.end - gap.start) {
+      gap = { start: blankStart, end: step + 1 };
+    }
     // A wide character takes several steps, so the same one again is only new after a step with none.
     if (best !== 0 && best !== last) {
       text += recognizer?.characters[best] ?? "";
@@ -186,7 +196,11 @@ async function recognize(line: ImageBitmap, alphabet: string, contrast = false) 
     }
     last = best;
   }
-  return { text: text.trim(), confidence: count > 0 ? sum / count : 0 };
+  return {
+    text: text.trim(),
+    confidence: count > 0 ? sum / count : 0,
+    gap: { start: gap.start / steps, end: gap.end / steps },
+  };
 }
 
 async function respond(request: OcrRequest): Promise<OcrResponse> {

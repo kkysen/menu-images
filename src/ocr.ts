@@ -1,13 +1,14 @@
 import {
   type Alphabet,
   fixDirection,
+  isPartlyIn,
   isUnsure,
   isWrittenIn,
   LATIN,
   looksLatin,
   OTHER_ALPHABETS,
 } from "./alphabets";
-import type { OcrReply, OcrRequest, OcrResponse } from "./ocrWorker";
+import type { Gap, OcrReply, OcrRequest, OcrResponse } from "./ocrWorker";
 import { betterReading, bulletCrop, type Crop, retryCrop } from "./reread";
 import { download, loadReader, type ReaderAssets } from "./readerAssets";
 import type { TextBox, TextLine } from "./textBoxes";
@@ -126,6 +127,11 @@ const SAMPLES = 5;
 /** Trying other alphabets takes a while, so it needs this much of the menu to be in one. */
 const MIN_UNSURE_LINES = 2;
 const MIN_UNSURE_SHARE = 0.25;
+/**
+ * How wide a part without letters has to be to look for another alphabet in it, relative to the line's height.
+ * Spaces and wide letters are nearly all under 1, and two Chinese characters that weren't read are at least 1.6.
+ */
+const MIN_GAP = 1.4;
 /** How sure the Latin model is of nearly every line that really is in that alphabet. */
 const CERTAIN = 0.95;
 /** The alphabets that menus were in before, the last one first. */
@@ -159,38 +165,59 @@ export async function readText(
       return line && box && isUnsure(line, box.width / box.height);
     }),
   );
+  // The Latin model is sure of "Soup Dumplings 小笼包", since it just skips what it can't read.
+  const partial = new Set(
+    [...lines.keys()].filter((i) => lines[i]?.unread && /\p{Script=Latin}{3}/u.test(lines[i].text)),
+  );
+  let found: Awaited<ReturnType<typeof findAlphabet>>;
+  if (reader === "auto" && partial.size >= MIN_UNSURE_LINES) {
+    const parts = [...partial].flatMap((i) => lines[i]?.unread ?? []);
+    found = await findAlphabet(
+      workers,
+      canvas,
+      parts,
+      signal,
+      (message) => onProgress(message, 0.85),
+      true,
+    );
+  }
   if (
+    !found &&
     reader === "auto" &&
     unsure.size >= Math.max(MIN_UNSURE_LINES, lines.length * MIN_UNSURE_SHARE) &&
     !looksLatin(lines.filter((_, i) => unsure.has(i)))
   ) {
     const unsureBoxes = boxes.filter((_, i) => unsure.has(i));
-    const found = await findAlphabet(workers, canvas, unsureBoxes, signal, (message) =>
+    found = await findAlphabet(workers, canvas, unsureBoxes, signal, (message) =>
       onProgress(message, 0.85),
     );
-    if (found) {
-      const { samples } = found;
-      active = found.alphabet;
-      onProgress(`Reading ${active.name}`, 0.88);
-      // Also the lines that seemed only a little wrong, now that it's known that some are.
-      const again = boxes.filter(
-        (box, i) => !samples.has(box) && (unsure.has(i) || (lines[i]?.confidence ?? 0) < CERTAIN),
-      );
-      const readAgain = await recognizeAll(workers, canvas, again, active, signal);
-      again.forEach((box, i) => {
-        const line = readAgain[i];
-        if (line) samples.set(box, line);
-      });
-      boxes.forEach((box, i) => {
-        const line = samples.get(box);
-        if (
-          line &&
-          (line.confidence > (lines[i]?.confidence ?? 0) || isWrittenIn(active, [line]))
-        ) {
-          lines[i] = line;
-        }
-      });
-    }
+  }
+  if (found) {
+    const { samples } = found;
+    active = found.alphabet;
+    onProgress(`Reading ${active.name}`, 0.88);
+    // Also the lines that seemed only a little wrong, now that it's known that some are.
+    const again = boxes.filter(
+      (box, i) =>
+        !samples.has(box) &&
+        (unsure.has(i) || partial.has(i) || (lines[i]?.confidence ?? 0) < CERTAIN),
+    );
+    const readAgain = await recognizeAll(workers, canvas, again, active, signal);
+    again.forEach((box, i) => {
+      const line = readAgain[i];
+      if (line) samples.set(box, line);
+    });
+    boxes.forEach((box, i) => {
+      const line = samples.get(box);
+      if (
+        line &&
+        (line.confidence > (lines[i]?.confidence ?? 0) ||
+          isWrittenIn(active, [line]) ||
+          (partial.has(i) && isPartlyIn(active, line)))
+      ) {
+        lines[i] = line;
+      }
+    });
   }
   await improveLines(workers, canvas, boxes, lines, active, signal);
   signal.throwIfAborted();
@@ -200,13 +227,17 @@ export async function readText(
   return lines.filter((line) => line.text).sort((a, b) => a.box.top - b.box.top);
 }
 
-/** Finds which other alphabet `boxes` are in, if any, downloading only as many of them as it takes. */
+/**
+ * Finds which other alphabet `boxes` are in, if any, downloading only as many of them as it takes.
+ * With `onlyPredicted`, it tries just the ones that the small model sees, since `boxes` may be empty.
+ */
 async function findAlphabet(
   workers: OcrWorker[],
   canvas: HTMLCanvasElement,
   boxes: readonly TextBox[],
   signal: AbortSignal,
   onProgress: (status: string) => void,
+  onlyPredicted = false,
 ): Promise<{ alphabet: Alphabet; samples: Map<TextBox, TextLine> } | undefined> {
   // The longest lines say the most.
   const samples = boxes.toSorted((a, b) => b.width - a.width).slice(0, SAMPLES);
@@ -216,7 +247,8 @@ async function findAlphabet(
     ?.send({ type: "classify", lines }, lines)
     .catch(() => undefined);
   const hints = prediction?.type === "scripts" ? prediction.hints : [];
-  for (const alphabet of likelyAlphabets(hints)) {
+  const alphabets = likelyAlphabets(hints).filter(({ id }) => !onlyPredicted || hints.includes(id));
+  for (const alphabet of alphabets) {
     signal.throwIfAborted();
     onProgress(`Checking for ${alphabet.name}`);
     // In only one worker, since most alphabets aren't the right one.
@@ -446,13 +478,30 @@ async function recognize(
   if (response.type !== "recognized") {
     throw new Error("The text reader gave no text");
   }
-  const { text, confidence } = response;
+  const { text, confidence, gap } = response;
   const height = tilted(box);
+  const unread = unreadPart(box, gap);
   return {
     text: alphabet.rightToLeft ? fixDirection(text) : text,
     confidence,
     box: { left: box.x - box.width / 2, top: box.y - height / 2, width: box.width, height },
     size: box.height,
+    ...(unread && { unread }),
+  };
+}
+
+/** The part of `box` in `gap`, if it's wide enough to have letters from another alphabet. */
+function unreadPart(box: TextBox, { start, end }: Gap): TextBox | undefined {
+  const width = (end - start) * box.width;
+  if (width < MIN_GAP * box.height) {
+    return undefined;
+  }
+  const offset = ((start + end) / 2 - 0.5) * box.width;
+  return {
+    ...box,
+    x: box.x + offset * Math.cos(box.angle),
+    y: box.y + offset * Math.sin(box.angle),
+    width,
   };
 }
 

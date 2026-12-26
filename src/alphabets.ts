@@ -92,6 +92,11 @@ export function isWrittenIn(alphabet: Alphabet, readings: readonly Reading[]): b
   return matching.length > readings.length / 2;
 }
 
+/** Whether a line that's mostly in another alphabet surely has some of this one in it too. */
+export function isPartlyIn({ letters }: Alphabet, { text, confidence }: Reading): boolean {
+  return confidence >= SURE && letters.test(text);
+}
+
 function isMostly({ letters }: Alphabet, text: string): boolean {
   const all = text.match(/\p{L}/gu) ?? [];
   return all.filter((letter) => letters.test(letter)).length >= all.length / 2;
