@@ -1,8 +1,9 @@
 import { dishKey } from "./dishKey";
 import type { Dish } from "./dishes";
 import type { DishInfo } from "./dishList";
+import { namesOf } from "./languages";
 import type { Lookup, MatchReply } from "./matchWorker";
-import { type Match, matchMenu } from "./matches";
+import { type Match, matchMenu, type Search } from "./matches";
 import { localPhoto } from "./photoCatalog";
 import { isSafeFood, mostRelevant, relevance, type Result } from "./relevance";
 import { fetchJson } from "./requests";
@@ -55,7 +56,8 @@ export function prepareMatches() {
 
 /** One message per menu. Text locations stay associated with the original order. */
 export async function matchDishes(menu: readonly Dish[]): Promise<Match[]> {
-  const local = menu.map(({ name }) => localPhoto(name));
+  // With a name in another language too, both are needed to tell which dish it is.
+  const local = menu.map((dish) => (namesOf(dish).length > 1 ? undefined : localPhoto(dish.name)));
   if (local.every(Boolean)) {
     return matchMenu(menu).map((match, i) => ({ ...match, info: local[i] }));
   }
@@ -89,8 +91,8 @@ const FOUND_TTL_MS = 90 * DAY_MS;
 const MISSING_TTL_MS = 7 * DAY_MS;
 
 /** Change this when the search changes, so that what the old one found isn't shown anymore. */
-const STORAGE_PREFIX = "dish6:";
-const OLD_STORAGE_PREFIXES = ["dish:", "dish2:", "dish3:", "dish4:", "dish5:"];
+const STORAGE_PREFIX = "dish7:";
+const OLD_STORAGE_PREFIXES = ["dish:", "dish2:", "dish3:", "dish4:", "dish5:", "dish6:"];
 
 function storageKey(key: string): string {
   return STORAGE_PREFIX + key;
@@ -138,11 +140,12 @@ export async function refineMatch(
   match: Match,
   signal: AbortSignal,
 ): Promise<DishInfo | undefined> {
-  const { query, names, kind, cuisine, info } = match;
+  const { searches, kind, cuisine, info } = match;
   if (info && !info.similar) {
     return info;
   }
-  const key = [query, kind ?? "", cuisine ?? ""].join("|").toLowerCase();
+  const queries = searches.map(({ query }) => query);
+  const key = [...queries, kind ?? "", cuisine ?? ""].join("|").toLowerCase();
   const saved = loadLookup(key);
   if (saved) {
     return saved.info ?? info;
@@ -151,7 +154,7 @@ export async function refineMatch(
     return info;
   }
   try {
-    const result = await searchOnline(signal, query, names, kind);
+    const result = await searchLanguages(signal, searches, kind);
     if (!signal.aborted) {
       saveLookup(key, result);
     }
@@ -159,6 +162,23 @@ export async function refineMatch(
   } catch {
     return info;
   }
+}
+
+/** Searches for each of a dish's names until one is found exactly. */
+async function searchLanguages(
+  signal: AbortSignal,
+  searches: readonly Search[],
+  kind: string | undefined,
+): Promise<DishInfo | undefined> {
+  let similar: DishInfo | undefined;
+  for (const { query, names } of searches) {
+    const info = await searchOnline(signal, query, names, kind);
+    if (info && !info.similar) {
+      return info;
+    }
+    similar ??= info;
+  }
+  return similar;
 }
 
 const BREWERY = /\b(brewer(y|ies)|brewing|distiller(y|ies))\b/i;

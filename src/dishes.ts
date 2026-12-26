@@ -1,3 +1,4 @@
+import { alphabetOf, splitAlphabets } from "./languages";
 import type { TextLine } from "./textBoxes";
 
 /** Common menu words that are section headers or boilerplate, not dishes. */
@@ -112,6 +113,8 @@ export type Dish = {
   line: TextLine;
   /** The header that it's under, like "RAMEN". */
   section?: string;
+  /** What it's called next to its name in another alphabet, like "小笼包" under "Soup Dumplings". */
+  translations?: string[];
   /** As printed, including the currency when it was legible. */
   price?: string;
 };
@@ -231,7 +234,7 @@ function joinFragments(rows: Row[]): Row[] {
   return rows.filter((row) => !consumed.has(row));
 }
 
-function looksLikeDish({ name, price, numbered, sentence }: Row): boolean {
+function looksLikeDish({ name, price, numbered, sentence }: Row, anyCase = false): boolean {
   if (
     name.length < (SHORT_WORDS.test(name) ? 2 : 3) ||
     name.length > 60 ||
@@ -250,7 +253,7 @@ function looksLikeDish({ name, price, numbered, sentence }: Row): boolean {
     return false;
   }
   // A price or item number can distinguish a lowercase dish from a description.
-  return (!!price && name.split(" ").length <= 4) || numbered || !/^\p{Ll}/u.test(name);
+  return anyCase || (!!price && name.split(" ").length <= 4) || numbered || !/^\p{Ll}/u.test(name);
 }
 
 function isAllCapitals(name: string): boolean {
@@ -402,6 +405,110 @@ function findSections(dishes: Row[], headers: ReadonlySet<Row>) {
   }
 }
 
+/** Translations are at most this many text heights below each other. */
+const MAX_TRANSLATION_DOWN = 2;
+/** Another column starts further away than this. */
+const MAX_TRANSLATION_GAP = 8;
+
+/** Whether the row `b` starts where `a` does, or is centered under it. */
+function isUnder({ line: a }: Row, { line: b }: Row): boolean {
+  const size = Math.max(a.size, b.size);
+  const down = middle(b) - middle(a);
+  return (
+    down > size / 2 &&
+    down < MAX_TRANSLATION_DOWN * size &&
+    (Math.abs(a.box.left - b.box.left) < 1.5 * size || Math.abs(center(a) - center(b)) < size)
+  );
+}
+
+/** The gap to the row `b` on the right of `a`, or `undefined` if it's not on the same line. */
+function gapBeside({ line: a }: Row, { line: b }: Row): number | undefined {
+  const size = Math.max(a.size, b.size);
+  const gap = b.box.left - a.box.left - a.box.width;
+  return Math.abs(middle(b) - middle(a)) < size / 2 &&
+    gap > -size / 2 &&
+    gap < MAX_TRANSLATION_GAP * size
+    ? gap
+    : undefined;
+}
+
+/**
+ * Finds the rows that are the same dish in another alphabet, beside or under it.
+ * In an evenly spaced list, a name is just as close to the dish above it as to the one below,
+ * so the language that's first is the one that most of the menu starts with.
+ */
+function findTranslations(rows: readonly Row[], headers: ReadonlySet<Row>): Map<Row, Row> {
+  const alphabets = new Map(rows.map((row) => [row, alphabetOf(row.name)]));
+  const translates = (a: Row, b: Row) =>
+    [a, b].every(
+      (row) =>
+        !headers.has(row) && splitAlphabets(row.name).length === 1 && looksLikeDish(row, true),
+    ) &&
+    alphabets.get(a) !== alphabets.get(b) &&
+    // Two prices are for two dishes.
+    !(a.price && b.price && a.price !== b.price);
+  const pairs = new Map<Row, Row>();
+  const pair = (a: Row, b: Row) => {
+    if (!pairs.has(a) && !pairs.has(b)) {
+      pairs.set(a, b);
+      pairs.set(b, a);
+    }
+  };
+
+  for (const a of rows) {
+    let next: Row | undefined;
+    let nearest = Infinity;
+    for (const b of rows) {
+      const gap = a === b ? undefined : gapBeside(a, b);
+      if (gap !== undefined && gap < nearest) {
+        next = b;
+        nearest = gap;
+      }
+    }
+    // A price between them ends the first one's column.
+    if (next && translates(a, next) && (a.priceLeft ?? Infinity) > next.line.box.left) {
+      pair(a, next);
+    }
+  }
+
+  type Order = { pairs: [Row, Row][]; distance: number };
+  const orders = new Map<string, Order>();
+  for (const a of rows) {
+    // The rows are in order from the top, so this is the closest one.
+    const next = rows.find((b) => isUnder(a, b));
+    if (!next || pairs.has(a) || pairs.has(next) || !translates(a, next)) {
+      continue;
+    }
+    const [first, second] = [alphabets.get(a)?.id, alphabets.get(next)?.id];
+    const key = `${first} ${second}`;
+    const order = orders.get(key) ?? { pairs: [], distance: 0 };
+    order.pairs.push([a, next]);
+    order.distance += (middle(next.line) - middle(a.line)) / Math.max(a.line.size, next.line.size);
+    orders.set(key, order);
+  }
+  const average = ({ pairs, distance }: Order) => distance / pairs.length;
+  for (const [key, order] of orders) {
+    const opposite = orders.get(key.split(" ").toReversed().join(" "));
+    if (opposite) {
+      const ratio = average(order) / average(opposite);
+      const isEven = ratio > 0.87 && ratio < 1.15;
+      // A tie goes to the one that's higher up, which was added first.
+      const isFirst = isEven
+        ? order.pairs.length > opposite.pairs.length ||
+          (order.pairs.length === opposite.pairs.length &&
+            [...orders.values()].indexOf(order) < [...orders.values()].indexOf(opposite))
+        : ratio < 1;
+      if (!isFirst) {
+        continue;
+      }
+    }
+    for (const [a, b] of order.pairs) {
+      pair(a, b);
+    }
+  }
+  return pairs;
+}
+
 /** Picks out the lines of a menu that look like dish names. */
 export function findDishes(lines: readonly TextLine[]): Dish[] {
   const readable = lines.filter(({ confidence }) => confidence >= 0.63);
@@ -422,6 +529,7 @@ export function findDishes(lines: readonly TextLine[]): Dish[] {
   const hasColumns = rows.filter(({ price }) => price).length >= 3;
   const headers = findHeaders(rows, normalSize);
   const descriptions = findDescriptions(rows, headers);
+  const translations = findTranslations(rows, headers);
   const dishes: Row[] = [];
   for (const row of rows) {
     const { line, price } = row;
@@ -433,6 +541,10 @@ export function findDishes(lines: readonly TextLine[]): Dish[] {
     }
     if (!price && hasColumns && line.size < normalSize * 0.8) {
       continue;
+    }
+    const translation = translations.get(row);
+    if (translation) {
+      row.translations = [translation.name];
     }
     dishes.push(row);
   }
@@ -447,10 +559,11 @@ export function findDishes(lines: readonly TextLine[]): Dish[] {
       seen.add(key);
       return true;
     })
-    .map(({ line, name, section, price }) => ({
+    .map(({ line, name, section, translations, price }) => ({
       line,
       name,
       ...(section && { section }),
+      ...(translations && { translations }),
       ...(price && { price }),
     }));
 }

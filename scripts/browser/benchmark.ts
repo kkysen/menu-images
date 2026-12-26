@@ -60,7 +60,12 @@ async function menusToScan() {
   for (const [id, sample] of Object.entries(languages)) {
     if (include(id, "languages")) {
       menus.push({
-        ...sample,
+        dishes: sample.dishes,
+        minimum: sample.minimum,
+        subjects: sample.dishes.flatMap((name, i) => {
+          const photo = sample.photos?.[i];
+          return photo ? [{ name, photo }] : [];
+        }),
         id,
         image: join(import.meta.dir, "languages", `l-${id}.png`),
         generated: true,
@@ -190,6 +195,7 @@ await testApp(async (browser, url) => {
     const photos = subjects?.length ? await inspectSubjects(page, subjects, data.names) : [];
     for (const { name, selected, correct } of photos) {
       if (!correct) failures.push(`${id}: ${name} chose ${selected?.photo || "no photo"}`);
+      else if (generated) continue;
       else if (selected?.similar) related++;
       else direct++;
     }

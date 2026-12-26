@@ -23,7 +23,12 @@ If the web version turns out to be too limited, the fallback is a Flutter app.
    Each is 8 to 17 MB, and only downloaded when it's first tried.
    They can also be chosen by hand.
    The text of an uploaded picture is saved, so the same one is instant the next time.
+   The Latin reader skips Chinese on the same line as English without being any less sure,
+   so wide parts of lines without letters are also checked for another alphabet.
 3. `src/dishes.ts` drops prices, section headers, and descriptions, keeping the dish names.
+   It also finds which names are the same dish in another alphabet, beside or under each other.
+   `src/matches.ts` looks up all of a dish's names, and prefers the original one when it's found as exactly:
+   "Boiled Fish" could be anything, but "水煮鱼" is one dish.
 4. `src/images.ts` finds a photo of each dish.
    `src/matchWorker.ts` looks them up in the list of dishes in a worker, so the page never freezes,
    and what it finds is shown while `src/images.ts` searches online for something better.
@@ -87,7 +92,7 @@ The tests serve `dist/` under a subpath on loopback and block external photo req
 - `bun run test:photos` scans a drawn menu while holding back its photos.
   It checks that the open dish and the ones on screen load first, and that leaving a scan cancels the rest.
   It also accepts `$BROWSER`.
-- `bun run benchmark languages` uploads 12 generated menus on an English browser.
+- `bun run benchmark languages` uploads 14 generated menus on an English browser.
   The images in `scripts/browser/languages/` use Noto Sans and have fixed pixels across platforms.
   The test allows at most one additional reader per menu.
   Use `bun run benchmark thai --without-hints` to block the small model and exercise fallback.

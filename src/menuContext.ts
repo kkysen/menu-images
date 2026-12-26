@@ -1,4 +1,5 @@
 import { dishKey } from "./dishKey";
+import { namesOf } from "./languages";
 import type { Dish } from "./dishes";
 import {
   type DishInfo,
@@ -51,7 +52,9 @@ export function findCuisine(list: DishList, menu: readonly Dish[]): string | und
 
 function countCuisines(list: DishList, menu: readonly Dish[]): string | undefined {
   const counts = new Map<string, number>();
-  const texts = new Set(menu.flatMap(({ name, section }) => (section ? [name, section] : [name])));
+  const texts = new Set(
+    menu.flatMap((dish) => (dish.section ? [...namesOf(dish), dish.section] : namesOf(dish))),
+  );
   for (const text of texts) {
     const info = findListed(list, text) ?? findClosest(list, text);
     for (const cuisine of new Set(`${text} ${info?.summary ?? ""}`.match(CUISINES))) {

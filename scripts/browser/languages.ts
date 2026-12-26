@@ -1,5 +1,21 @@
+type Language = {
+  minimum: number;
+  dishes: string[];
+  /** The photo to choose for each dish, when its names in two languages are needed for that. */
+  photos?: string[];
+};
+
+const BILINGUAL_PHOTOS = [
+  "xiaolongbao",
+  "shengjian mantou",
+  "har gow",
+  "Shuizhuyu",
+  "laziji",
+  "hongshao rou",
+];
+
 /** Rendered once with Noto Sans so the same pixels are tested offline, even without the fonts. */
-export const languages: Record<string, { minimum: number; dishes: string[] }> = {
+export const languages: Record<string, Language> = {
   french: {
     minimum: 6,
     dishes: [
@@ -22,6 +38,32 @@ export const languages: Record<string, { minimum: number; dishes: string[] }> = 
   mixed: {
     minimum: 6,
     dishes: ["宫保鸡丁", "Kung Pao Chicken", "麻婆豆腐", "Mapo Tofu", "北京烤鸭", "Peking Duck"],
+  },
+  // Both names on the same line.
+  inline: {
+    minimum: 6,
+    dishes: [
+      "Soup Dumplings 小笼包",
+      "Pan Fried Buns 生煎包",
+      "Shrimp Dumplings 虾饺",
+      "Boiled Fish 水煮鱼",
+      "Spicy Chicken 辣子鸡",
+      "Braised Pork Belly 红烧肉",
+    ],
+    photos: BILINGUAL_PHOTOS,
+  },
+  // The Chinese name is smaller, under the English one.
+  stacked: {
+    minimum: 6,
+    dishes: [
+      "Soup Dumplings",
+      "Pan Fried Buns",
+      "Shrimp Dumplings",
+      "Boiled Fish",
+      "Spicy Chicken",
+      "Braised Pork Belly",
+    ],
+    photos: BILINGUAL_PHOTOS,
   },
   korean: { minimum: 5, dishes: ["김치찌개", "비빔밥", "돼지갈비", "불고기", "냉면", "떡볶이"] },
   thai: {

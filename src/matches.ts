@@ -1,5 +1,8 @@
+import { LATIN } from "./alphabets";
+import { dishWords } from "./dishKey";
 import type { Dish } from "./dishes";
 import { correctMisread, type DishInfo, type DishList, findClosest, findListed } from "./dishList";
+import { alphabetOf, namesOf } from "./languages";
 import {
   type Context,
   fallback,
@@ -54,10 +57,12 @@ function withoutFillerWords(dish: string): string {
     .join(" ");
 }
 
+export type Search = { query: string; names: string[] };
+
 /** Enough to show the local result immediately and refine it with a search if needed. */
 export type Match = {
-  query: string;
-  names: string[];
+  /** What to search for, one for each language that the menu has it in, the most descriptive first. */
+  searches: Search[];
   kind: string | undefined;
   cuisine: string | undefined;
   info: DishInfo | undefined;
@@ -67,17 +72,68 @@ export function matchMenu(menu: readonly Dish[], list?: DishList): Match[] {
   const cuisine = list && findCuisine(list, menu);
   const hasBurgers = menu.some(({ name }) => /\b(?:hamburger|cheeseburger|burger)s?\b/i.test(name));
   const sections = new Map<string, DishInfo | undefined>();
-  return menu.map(({ name, section }) => {
+  return menu.map((dish) => {
+    const { section } = dish;
     if (list && section && !sections.has(section)) {
       sections.set(section, findSectionKind(list, section));
     }
     const kind = section ? sections.get(section) : undefined;
     const context: Context = { kind, cuisine, hasBurgers };
-    const query = localName(list ? correctMisread(list, name) : name, context);
-    const names = [...new Set([query, withoutFillerWords(query)])].filter(Boolean);
-    const info = list && localMatch(names, list, context);
-    return { query, names, kind: kind?.title, cuisine, info };
+    const searches = namesOf(dish)
+      .map((name) => {
+        const query = localName(list ? correctMisread(list, name) : name, context);
+        return { query, names: [...new Set([query, withoutFillerWords(query)])].filter(Boolean) };
+      })
+      // English menus often only say what's in a dish, and the original name is the dish itself.
+      .sort((a, b) => Number(isLatin(a.query)) - Number(isLatin(b.query)));
+    const info = list && bestMatch(searches, list, context);
+    return { searches, kind: kind?.title, cuisine, info };
   });
+}
+
+function isLatin(name: string): boolean {
+  return alphabetOf(name) === LATIN;
+}
+
+/** What one of a dish's names was found as, and whether that's the dish itself or only the closest one. */
+type Candidate = { info: DishInfo; listed: boolean };
+
+/** Finds what a dish is from its name in each language, using the one that says the most. */
+function bestMatch(
+  searches: readonly Search[],
+  list: DishList,
+  context: Context,
+): DishInfo | undefined {
+  let best: Candidate | undefined;
+  for (const { names } of searches) {
+    const listed = localMatch(names, list, context);
+    const info = listed ?? findClosest(list, names[0] ?? "");
+    const next = info && { info, listed: !!listed };
+    if (next && (!best || saysMore(next, best))) {
+      best = next;
+    }
+  }
+  return best?.listed ? best.info : fallback(best?.info, context);
+}
+
+/** How exactly it was found: as itself, then as something like it, then as only something in it. */
+function exactness({ info }: Candidate): number {
+  return info.similar ? (info.isIngredient ? 0 : 1) : 2;
+}
+
+/** Whether `next` is better than `best`, which is from a name that's usually more descriptive. */
+function saysMore(next: Candidate, best: Candidate): boolean {
+  const difference = exactness(next) - exactness(best);
+  if (difference !== 0) {
+    return difference > 0;
+  }
+  if (exactness(best) === 0 || (best.info.isIngredient && !next.info.isIngredient)) {
+    return true;
+  }
+  // "Yangzhou Fried Rice" says more than "炒饭", which is only fried rice.
+  const words = dishWords(next.info.title);
+  const bestWords = dishWords(best.info.title);
+  return words.length > bestWords.length && bestWords.every((word) => words.includes(word));
 }
 
 function localMatch(
@@ -91,5 +147,5 @@ function localMatch(
       return listed;
     }
   }
-  return fallback(findClosest(list, names[0] ?? ""), context);
+  return undefined;
 }

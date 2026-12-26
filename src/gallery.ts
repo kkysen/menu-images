@@ -449,7 +449,9 @@ function applyEdit(name?: string) {
       size: 0,
       box: { top: 0, left: 0, width: 0, height: 0 },
     };
-    const card = createCard({ ...previous, line, name });
+    // What's next to a misread name may not be a translation of the corrected one.
+    const { translations: _, ...rest } = previous ?? {};
+    const card = createCard({ ...rest, line, name });
     list.insertBefore(card.row, cards[index]?.row ?? null);
     cards.splice(index, 0, card);
     search.value = "";
