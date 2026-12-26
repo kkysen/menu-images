@@ -110,3 +110,25 @@ test("doesn't have what nobody wants to see on a menu", () => {
     assert.equal(findListed(list, name), undefined);
   }
 });
+
+test("knows what English menus call Chinese dishes", () => {
+  for (const [name, title] of [
+    ["Soup Dumplings", "xiaolongbao"],
+    ["Pork Soup Dumplings", "xiaolongbao"],
+    ["Steamed Juicy Buns", "xiaolongbao"],
+    ["Pan-Fried Buns", "shengjian mantou"],
+    ["Pan-Fried Soup Dumplings", "shengjian mantou"],
+    ["Shrimp Dumplings", "har gow"],
+    ["Boiled Dumplings", "jiaozi"],
+    ["Pan-Fried Dumplings", "potsticker"],
+    ["BBQ Pork Buns", "cha siu bao"],
+    ["Sticky Rice in Lotus Leaf", "Lo mai gai"],
+    ["Steamed Buns", "mantou"],
+    ["Dry Pot", "mala xiang guo"],
+  ] as const) {
+    assert.equal(findListed(list, name)?.title, title, name);
+  }
+  const crab = findClosest(list, "Crab Soup Dumplings");
+  assert.equal(crab?.title, "xiaolongbao");
+  assert.equal(crab?.similar, true);
+});
